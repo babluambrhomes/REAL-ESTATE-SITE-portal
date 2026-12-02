@@ -48,6 +48,8 @@ export const apiClient = axios.create({
 apiClient.interceptors.request.use((config) => {
   const state = store.getState();
   const { accessToken, verificationToken } = state.auth;
+
+  console.log("API Request:", state);
   const token = accessToken || verificationToken;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;

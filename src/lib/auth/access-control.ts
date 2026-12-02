@@ -30,6 +30,19 @@ export function resolveUserScope(
   return null;
 }
 
+export function getScopeHomePath(scope: UserScope | null): string {
+  switch (scope) {
+    case "INDIVIDUAL_SELLER":
+      return "/seller";
+    case "ORGANIZATION":
+      return "/organization";
+    case "OPERATIONS":
+      return "/operations";
+    default:
+      return "/unauthorized";
+  }
+}
+
 const SECTION_SCOPE_PREFIXES: Array<{ prefix: string; scope: UserScope }> = [
   { prefix: "/seller", scope: "INDIVIDUAL_SELLER" },
   { prefix: "/organization", scope: "ORGANIZATION" },
