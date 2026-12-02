@@ -39,6 +39,7 @@ import {
 import toast from "react-hot-toast";
 import { propertyApi } from "@/lib/features/property/propertyApi";
 import { usePermissions } from "@/lib/auth/usePermissions";
+import { Can } from "@/components/auth/Can";
 
 interface PortalPostPropertyProps {
   onCancel: () => void;
@@ -1054,23 +1055,27 @@ export const PortalPostProperty = ({
             </button>
 
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={handleSaveDraft}
-                className="px-6 py-2.5 rounded-xl border border-blue-200 bg-[#EAF2FF] hover:bg-blue-100/80 text-xs font-bold text-[#1865F2] transition-colors cursor-pointer flex items-center gap-2 shadow-2xs"
-              >
-                <FileText size={15} className="text-[#1865F2]" />
-                <span>Save as Draft</span>
-              </button>
+              <Can action="property.create">
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  className="px-6 py-2.5 rounded-xl border border-blue-200 bg-[#EAF2FF] hover:bg-blue-100/80 text-xs font-bold text-[#1865F2] transition-colors cursor-pointer flex items-center gap-2 shadow-2xs"
+                >
+                  <FileText size={15} className="text-[#1865F2]" />
+                  <span>Save as Draft</span>
+                </button>
+              </Can>
 
-              <button
-                type="button"
-                onClick={handleNext}
-                className="px-8 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-2 active:scale-98"
-              >
-                <span>Save & Continue</span>
-                <span>→</span>
-              </button>
+              <Can action="property.create">
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="px-8 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-2 active:scale-98"
+                >
+                  <span>Save & Continue</span>
+                  <span>→</span>
+                </button>
+              </Can>
             </div>
           </div>
         </div>
@@ -3701,23 +3706,40 @@ export const PortalPostProperty = ({
           </button>
 
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
-            >
-              <FileText size={14} className="text-slate-400" />
-              <span>Save as Draft</span>
-            </button>
+            <Can action="property.create">
+              <button
+                type="button"
+                onClick={handleSaveDraft}
+                className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              >
+                <FileText size={14} className="text-slate-400" />
+                <span>Save as Draft</span>
+              </button>
+            </Can>
 
-            <button
-              type="button"
-              onClick={handleNext}
-              className="px-7 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-98"
-            >
-              <span>{currentStep === 7 ? "Publish Listing" : "Save & Continue"}</span>
-              <ArrowRight size={14} />
-            </button>
+            {currentStep === 7 ? (
+              <Can anyOf={["property.publish", "property.create"]}>
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="px-7 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-98"
+                >
+                  <span>Publish Listing</span>
+                  <ArrowRight size={14} />
+                </button>
+              </Can>
+            ) : (
+              <Can action="property.create">
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="px-7 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-98"
+                >
+                  <span>Save & Continue</span>
+                  <ArrowRight size={14} />
+                </button>
+              </Can>
+            )}
           </div>
         </div>
       )}

@@ -1,20 +1,154 @@
-import type { Workspace } from "@/types";
+import type { User, Workspace } from "@/types";
+
+export type UserScope = "INDIVIDUAL_SELLER" | "ORGANIZATION" | "OPERATIONS";
+
+export function hasActivePlatformMembership(
+  user: User | null | undefined
+): boolean {
+  return (
+    user?.memberships?.some(
+      (membership) =>
+        membership.scope === "PLATFORM" &&
+        membership.status?.toUpperCase() === "ACTIVE"
+    ) ?? false
+  );
+}
+
+export function resolveUserScope(
+  workspace: Workspace | null | undefined,
+  user?: User | null
+): UserScope | null {
+  const workspaceType = workspace?.type?.toUpperCase();
+  if (workspaceType === "ORGANIZATION") return "ORGANIZATION";
+  if (workspaceType === "INDIVIDUAL_SELLER" || workspaceType === "INDIVIDUAL") {
+    return "INDIVIDUAL_SELLER";
+  }
+  if (workspaceType === "OPERATIONS" || workspaceType === "PLATFORM") {
+    return "OPERATIONS";
+  }
+  if (hasActivePlatformMembership(user)) return "OPERATIONS";
+  return null;
+}
+
+const SECTION_SCOPE_PREFIXES: Array<{ prefix: string; scope: UserScope }> = [
+  { prefix: "/seller", scope: "INDIVIDUAL_SELLER" },
+  { prefix: "/organization", scope: "ORGANIZATION" },
+  { prefix: "/orgination", scope: "ORGANIZATION" },
+  { prefix: "/operations", scope: "OPERATIONS" },
+  { prefix: "/operation", scope: "OPERATIONS" },
+];
+
+function matchPrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+function stripSectionPrefix(pathname: string): {
+  requiredScope: UserScope | null;
+  subPath: string;
+} {
+  const matched = SECTION_SCOPE_PREFIXES.find(({ prefix }) =>
+    matchPrefix(pathname, prefix)
+  );
+  if (!matched) {
+    return { requiredScope: null, subPath: pathname };
+  }
+  const remainder = pathname.slice(matched.prefix.length);
+  return {
+    requiredScope: matched.scope,
+    subPath: remainder.startsWith("/") ? remainder : `/${remainder}`,
+  };
+}
+
+export function isApiEndpointAllowedForScope(
+  pathname: string,
+  scope: UserScope | null
+): boolean {
+  if (matchPrefix(pathname, "/auth") || matchPrefix(pathname, "/users")) {
+    return true;
+  }
+
+  if (matchPrefix(pathname, "/seller")) {
+    return scope === "INDIVIDUAL_SELLER";
+  }
+
+  if (matchPrefix(pathname, "/sellers")) {
+    return scope === "INDIVIDUAL_SELLER" || scope === "ORGANIZATION";
+  }
+
+  if (
+    matchPrefix(pathname, "/orgs") ||
+    matchPrefix(pathname, "/organization") ||
+    matchPrefix(pathname, "/organizations") ||
+    matchPrefix(pathname, "/orgination")
+  ) {
+    return scope === "ORGANIZATION";
+  }
+
+  if (
+    matchPrefix(pathname, "/operations") ||
+    matchPrefix(pathname, "/operation") ||
+    matchPrefix(pathname, "/admin")
+  ) {
+    return scope === "OPERATIONS";
+  }
+
+  return true;
+}
 
 export const ACTION_RULES = {
+  "dashboard.read": "dashboard:read",
+  "dashboard.analytics": "dashboard:analytics",
   "sellerProfile.read": "sellerProfile:read",
   "sellerProfile.update": "sellerProfile:update",
+  "sellerProfile.publish": "sellerProfile:publish",
   "property.create": "property:create",
   "property.read": "property:read",
   "property.update": "property:update",
   "property.delete": "property:delete",
   "property.publish": "property:publish",
+  "property.unpublish": "property:unpublish",
+  "property.restore": "property:restore",
+  "property.feature": "property:feature",
+  "property.export": "property:export",
   "lead.read": "lead:read",
+  "lead.create": "lead:create",
   "lead.update": "lead:update",
+  "lead.delete": "lead:delete",
+  "lead.export": "lead:export",
   "siteVisit.read": "siteVisit:read",
+  "siteVisit.create": "siteVisit:create",
   "siteVisit.update": "siteVisit:update",
+  "siteVisit.delete": "siteVisit:delete",
+  "siteVisit.export": "siteVisit:export",
   "buyerQuestion.read": "buyerQuestion:read",
   "buyerQuestion.answer": "buyerQuestion:answer",
+  "buyerQuestion.delete": "buyerQuestion:delete",
+  "kyc.read": "kyc:read",
+  "kyc.submit": "kyc:submit",
+  "kyc.update": "kyc:update",
+  "report.read": "report:read",
+  "report.export": "report:export",
   "video.upload": "video:upload",
+  "video.read": "video:read",
+  "video.delete": "video:delete",
+  "media.upload": "media:upload",
+  "media.read": "media:read",
+  "media.delete": "media:delete",
+  "review.read": "review:read",
+  "review.reply": "review:reply",
+  "notification.read": "notification:read",
+  "notification.update": "notification:update",
+  "settings.read": "settings:read",
+  "settings.update": "settings:update",
+  "enquirySettings.read": "enquirySettings:read",
+  "enquirySettings.update": "enquirySettings:update",
+  "account.read": "account:read",
+  "account.update": "account:update",
+  "account.delete": "account:delete",
+  "billing.read": "billing:read",
+  "billing.manage": "billing:manage",
+  "subscription.read": "subscription:read",
+  "subscription.manage": "subscription:manage",
   "member.invite": "member:invite",
   "member.update": "member:update",
   "role.manage": "role:manage",
@@ -31,9 +165,10 @@ export const NAV_PERMISSIONS: Record<string, string[]> = {
   crm: [ACTION_RULES["lead.read"]],
   siteVisits: [ACTION_RULES["siteVisit.read"]],
   buyerQuestions: [ACTION_RULES["buyerQuestion.read"]],
+  kycDocuments: [ACTION_RULES["kyc.read"]],
   audience: [],
   content: [],
-  analytics: [],
+  analytics: [ACTION_RULES["dashboard.analytics"], ACTION_RULES["report.read"]],
   insights: [],
   account: [ACTION_RULES["sellerProfile.read"]],
   team: [
@@ -49,6 +184,7 @@ const ROUTE_RULES: RouteRule[] = [
   { prefix: "/unauthorized", anyOf: [] },
   { prefix: "/", anyOf: [] },
   { prefix: "/account", anyOf: [ACTION_RULES["sellerProfile.read"]] },
+  { prefix: "/kyc-documents", anyOf: [ACTION_RULES["kyc.read"]] },
   { prefix: "/property/add-new", anyOf: [ACTION_RULES["property.create"]] },
   { prefix: "/property/drafts", anyOf: [ACTION_RULES["property.read"]] },
   { prefix: "/property/health-score", anyOf: [ACTION_RULES["property.read"]] },
@@ -67,7 +203,10 @@ const ROUTE_RULES: RouteRule[] = [
   },
   { prefix: "/audience", anyOf: [] },
   { prefix: "/content", anyOf: [] },
-  { prefix: "/analytics", anyOf: [] },
+  {
+    prefix: "/analytics",
+    anyOf: [ACTION_RULES["dashboard.analytics"], ACTION_RULES["report.read"]],
+  },
   { prefix: "/insights", anyOf: [] },
 ];
 
@@ -110,9 +249,25 @@ export function requiredPermissionsForPath(pathname: string): string[] {
 
 export function canAccessPath(
   workspace: Workspace | null | undefined,
-  pathname: string
+  pathname: string,
+  user?: User | null
 ): boolean {
-  const required = requiredPermissionsForPath(pathname);
+  if (matchPrefix(pathname, "/unauthorized") || pathname === "/") {
+    return true;
+  }
+
+  const { requiredScope, subPath } = stripSectionPrefix(pathname);
+  const activeScope = resolveUserScope(workspace, user);
+
+  if (requiredScope && activeScope !== requiredScope) {
+    return false;
+  }
+
+  if (requiredScope === "OPERATIONS") {
+    return true;
+  }
+
+  const required = requiredPermissionsForPath(subPath);
   if (!required.length) return true;
   return hasAnyPermission(workspace, required);
 }

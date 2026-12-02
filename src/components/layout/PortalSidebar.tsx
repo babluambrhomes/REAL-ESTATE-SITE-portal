@@ -235,7 +235,29 @@ export const PortalSidebar = ({
   const dispatch = useAppDispatch();
 
   const { user } = useAppSelector((state) => state.auth);
-  const { can, canAny } = usePermissions();
+  const { can, canAny, canPath, userScope, isOperations } = usePermissions();
+
+  const scopePrefix =
+    userScope === "ORGANIZATION"
+      ? "/organization"
+      : userScope === "INDIVIDUAL_SELLER"
+      ? "/seller"
+      : userScope === "OPERATIONS"
+      ? "/operations"
+      : "";
+
+  const normalizedPathname =
+    scopePrefix &&
+    (pathname === scopePrefix || pathname.startsWith(`${scopePrefix}/`))
+      ? pathname.slice(scopePrefix.length) || "/"
+      : pathname;
+
+  const resolveScopedHref = (href?: string): string | undefined => {
+    if (!href) return undefined;
+    if (!scopePrefix) return href;
+    if (isOperations) return href === "/" ? "/operations" : href;
+    return href === "/" ? scopePrefix : `${scopePrefix}${href}`;
+  };
 
   const crmTab = searchParams.get("tab") ?? "all";
 
@@ -244,11 +266,11 @@ export const PortalSidebar = ({
   // ---------------------------------------------------
 
   const [openMenu, setOpenMenu] = useState<string | null>(() => {
-    if (pathname.startsWith("/crm")) return "crm";
+    if (normalizedPathname.startsWith("/crm")) return "crm";
 
     if (
-      pathname.startsWith("/property") ||
-      pathname === "/projects"
+      normalizedPathname.startsWith("/property") ||
+      normalizedPathname === "/projects"
     ) {
       return "properties";
     }
@@ -257,15 +279,15 @@ export const PortalSidebar = ({
   });
 
   useEffect(() => {
-    if (pathname.startsWith("/crm")) {
+    if (normalizedPathname.startsWith("/crm")) {
       setOpenMenu("crm");
     } else if (
-      pathname.startsWith("/property") ||
-      pathname === "/projects"
+      normalizedPathname.startsWith("/property") ||
+      normalizedPathname === "/projects"
     ) {
       setOpenMenu("properties");
     }
-  }, [pathname]);
+  }, [normalizedPathname]);
 
   // ---------------------------------------------------
   // USER
@@ -303,9 +325,25 @@ export const PortalSidebar = ({
 
   const filterMenu = (items: MenuItem[]): MenuItem[] => {
     return items
-      .filter((item) => hasPermission(item.permission))
+      .filter((item) => {
+        if (isOperations) {
+          return item.id === "dashboard";
+        }
+        if (item.id === "team" && userScope !== "ORGANIZATION") {
+          return false;
+        }
+        if (!hasPermission(item.permission)) {
+          return false;
+        }
+        const scopedHref = resolveScopedHref(item.href);
+        if (scopedHref && !canPath(scopedHref.split("?")[0])) {
+          return false;
+        }
+        return true;
+      })
       .map((item) => ({
         ...item,
+        href: resolveScopedHref(item.href),
         children: item.children
           ? filterMenu(item.children)
           : undefined,
@@ -329,12 +367,12 @@ export const PortalSidebar = ({
 
     const [hrefPath, query] = item.href.split("?");
 
-    if (hrefPath === "/crm") {
-      if (pathname.startsWith("/crm/")) {
+    if (hrefPath === `${scopePrefix}/crm` || hrefPath === "/crm") {
+      if (pathname.startsWith(`${hrefPath}/`)) {
         return item.id === "leads";
       }
 
-      if (pathname !== "/crm") {
+      if (pathname !== hrefPath) {
         return false;
       }
 
@@ -343,12 +381,12 @@ export const PortalSidebar = ({
       return crmTab === (tab ?? "all");
     }
 
-    if (hrefPath === "/") {
-      return pathname === "/";
+    if (hrefPath === "/" || hrefPath === scopePrefix) {
+      return pathname === hrefPath;
     }
 
-    if (hrefPath === "/property") {
-      return pathname === "/property";
+    if (hrefPath === `${scopePrefix}/property` || hrefPath === "/property") {
+      return pathname === hrefPath;
     }
 
     return (
@@ -581,7 +619,7 @@ export const PortalSidebar = ({
           </button>
 
           <Link
-            href="/"
+            href={scopePrefix || "/"}
             className="relative h-8 w-8 hover:opacity-90 transition-opacity flex items-center justify-center"
             title="Roofin"
           >
@@ -598,7 +636,7 @@ export const PortalSidebar = ({
       ) : (
         <div className="flex items-center justify-between px-4 pt-4 pb-3">
           <Link
-            href="/"
+            href={scopePrefix || "/"}
             className="relative h-8 w-[124px] hover:opacity-90 transition-opacity flex items-center"
             title="Roofin"
           >
@@ -641,9 +679,9 @@ export const PortalSidebar = ({
       <div className="p-3 border-t border-white/15 space-y-2 shrink-0">
         {/* UPGRADE CARD */}
 
-        {!collapsed && can("property.publish") && (
+        {!collapsed && !isOperations && can("property.publish") && (
           <div
-            onClick={() => navigate("/upgrade-plane")}
+            onClick={() => navigate(`${scopePrefix}/upgrade-plane`)}
             className="relative w-full cursor-pointer group select-none transition-transform hover:scale-[1.02]"
           >
             <div className="relative w-full aspect-[804/341]">
@@ -661,7 +699,7 @@ export const PortalSidebar = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    navigate("/upgrade-plane");
+                    navigate(`${scopePrefix}/upgrade-plane`);
                   }}
                   className="px-4 py-0.5 rounded-full bg-black hover:bg-slate-900 text-white font-bold text-[9.5px] tracking-tight shadow-sm cursor-pointer transition-colors"
                 >
@@ -695,9 +733,9 @@ export const PortalSidebar = ({
 
         {/* PROFILE */}
 
-        {can("sellerProfile:read") && (
+        {!isOperations && can("sellerProfile:read") && (
           <div
-            onClick={() => navigate("/account")}
+            onClick={() => navigate(`${scopePrefix}/account`)}
             className={`flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer ${
               collapsed ? "justify-center px-0" : ""
             }`}

@@ -37,6 +37,7 @@ import { propertyApi } from "@/lib/features/property/propertyApi";
 import { crmApi } from "@/lib/features/crm/crmApi";
 import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
 import { usePermissions } from "@/lib/auth/usePermissions";
+import { Can } from "@/components/auth/Can";
 
 interface PortalPropertiesProps {
   onPostProperty: () => void;
@@ -875,14 +876,16 @@ export const PortalProperties = ({
 
                               <div className="my-1 border-t border-slate-100" />
 
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSoldOrRented(p.id, p.status)}
-                                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-50 font-medium transition-colors cursor-pointer text-left"
-                              >
-                                <CheckCircle2 size={14} className="text-slate-400" />
-                                <span>{p.status === "Sold" ? "Mark as Available" : "Mark as Sold / Rented"}</span>
-                              </button>
+                              <Can anyOf={["property.update", "property.unpublish"]}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSoldOrRented(p.id, p.status)}
+                                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-50 font-medium transition-colors cursor-pointer text-left"
+                                >
+                                  <CheckCircle2 size={14} className="text-slate-400" />
+                                  <span>{p.status === "Sold" ? "Mark as Available" : "Mark as Sold / Rented"}</span>
+                                </button>
+                              </Can>
 
                               <button
                                 type="button"
@@ -921,14 +924,16 @@ export const PortalProperties = ({
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsAddProjectModalOpen(true)}
-              className="px-5 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-2 shadow-sm cursor-pointer transition-all active:scale-98"
-            >
-              <PlusCircle size={15} />
-              <span>Add New Project</span>
-            </button>
+            <Can action="property.create">
+              <button
+                type="button"
+                onClick={() => setIsAddProjectModalOpen(true)}
+                className="px-5 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-2 shadow-sm cursor-pointer transition-all active:scale-98"
+              >
+                <PlusCircle size={15} />
+                <span>Add New Project</span>
+              </button>
+            </Can>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

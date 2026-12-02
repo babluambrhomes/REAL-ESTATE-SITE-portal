@@ -28,6 +28,7 @@ import {
 } from "@/components/shared/PortalModals";
 import { crmApi } from "@/lib/features/crm/crmApi";
 import { usePermissions } from "@/lib/auth/usePermissions";
+import { Can } from "@/components/auth/Can";
 import toast from "react-hot-toast";
 
 interface PortalCrmLeadsProps {
@@ -447,27 +448,29 @@ export const PortalCrmLeads = ({
           </button>
 
           {/* Export Button */}
-          <button
-            type="button"
-            onClick={() => {
-              toast.success("Exporting leads to CSV...");
-              const headers = "ID,Name,Phone,Property,Project,Price,Location,Status,Priority\n";
-              const rows = LEADS_DATA.map(
-                (l) =>
-                  `${l.id},${l.name},${l.phone},"${l.property}","${l.project}","${l.price}","${l.location}",${l.status},${l.priority}`
-              ).join("\n");
-              const blob = new Blob([headers + rows], { type: "text/csv" });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `leads-export-${new Date().toISOString().slice(0, 10)}.csv`;
-              a.click();
-            }}
-            className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <Download size={14} className="text-slate-500" />
-            <span>Export</span>
-          </button>
+          <Can action="lead.export">
+            <button
+              type="button"
+              onClick={() => {
+                toast.success("Exporting leads to CSV...");
+                const headers = "ID,Name,Phone,Property,Project,Price,Location,Status,Priority\n";
+                const rows = LEADS_DATA.map(
+                  (l) =>
+                    `${l.id},${l.name},${l.phone},"${l.property}","${l.project}","${l.price}","${l.location}",${l.status},${l.priority}`
+                ).join("\n");
+                const blob = new Blob([headers + rows], { type: "text/csv" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `leads-export-${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+              }}
+              className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Download size={14} className="text-slate-500" />
+              <span>Export</span>
+            </button>
+          </Can>
 
           {/* Add Notes Button */}
           <button
@@ -705,13 +708,15 @@ export const PortalCrmLeads = ({
           <option>Tomorrow</option>
         </select>
 
-        <button
-          type="button"
-          onClick={() => setBulkAssignModalOpen(true)}
-          className="h-10 px-3.5 rounded-lg border border-slate-200 hover:border-slate-300 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          Bulk Assign
-        </button>
+        <Can action="lead.update">
+          <button
+            type="button"
+            onClick={() => setBulkAssignModalOpen(true)}
+            className="h-10 px-3.5 rounded-lg border border-slate-200 hover:border-slate-300 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Bulk Assign
+          </button>
+        </Can>
 
         <button
           type="button"
@@ -1040,20 +1045,20 @@ export const PortalCrmLeads = ({
                             </button>
 
                             {/* 7. Delete */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setContextMenuLeadId(null);
-                                setLeads((prev) => prev.filter((l) => l.id !== row.id));
-                                toast.success("Lead removed");
-                              }}
-                              className={`w-full px-3.5 py-2 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer ${
-                                can("lead.update") ? "" : "hidden"
-                              }`}
-                            >
-                              <Trash2 size={14} className="text-slate-500" />
-                              <span>Delete</span>
-                            </button>
+                            <Can action="lead.delete">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setContextMenuLeadId(null);
+                                  setLeads((prev) => prev.filter((l) => l.id !== row.id));
+                                  toast.success("Lead removed");
+                                }}
+                                className="w-full px-3.5 py-2 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer"
+                              >
+                                <Trash2 size={14} className="text-slate-500" />
+                                <span>Delete</span>
+                              </button>
+                            </Can>
                           </div>
                         )}
                       </div>
