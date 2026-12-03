@@ -8,7 +8,13 @@ export default function OrganizationPropertiesPage() {
 
   return (
     <PortalProperties
-      onPostProperty={() => router.push("/organization/property/add-new")}
+      onPostProperty={(editId) =>
+        router.push(
+          editId
+            ? `/organization/property/add-new?edit=${encodeURIComponent(editId)}`
+            : "/organization/property/add-new"
+        )
+      }
       onViewHealthScore={(name) =>
         router.push(`/organization/property/health-score/${encodeURIComponent(name || "property")}`)
       }

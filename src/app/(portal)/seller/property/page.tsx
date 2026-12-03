@@ -8,7 +8,13 @@ export default function SellerPropertiesPage() {
 
   return (
     <PortalProperties
-      onPostProperty={() => router.push("/seller/property/add-new")}
+      onPostProperty={(editId) =>
+        router.push(
+          editId
+            ? `/seller/property/add-new?edit=${encodeURIComponent(editId)}`
+            : "/seller/property/add-new"
+        )
+      }
       onViewHealthScore={(name) =>
         router.push(`/seller/property/health-score/${encodeURIComponent(name || "property")}`)
       }

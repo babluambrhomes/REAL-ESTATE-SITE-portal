@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
+import { getScopedPortalPath } from "@/lib/auth/access-control";
+import { usePermissions } from "@/lib/auth/usePermissions";
 import {
   Eye,
   MapPin,
@@ -83,6 +85,8 @@ const FUNNEL_STEPS = [
 
 export default function PortalPerformanceDiagnosis() {
   const [selectedYear, setSelectedYear] = useState("Year");
+  const pathname = usePathname();
+  const { userScope } = usePermissions();
   const params = useParams<{ name: string }>();
   const rawName = typeof params?.name === "string" ? decodeURIComponent(params.name) : "";
   const propertyName =
@@ -90,6 +94,12 @@ export default function PortalPerformanceDiagnosis() {
       ? "The terraces at max estate 361"
       : rawName;
   const encodedName = encodeURIComponent(propertyName);
+  const propertiesPath = getScopedPortalPath(pathname, userScope, "/property");
+  const healthScorePath = getScopedPortalPath(
+    pathname,
+    userScope,
+    `/property/health-score/${encodedName}`
+  );
 
   return (
     <div className="space-y-6 font-jakarta pb-12 antialiased">
@@ -97,7 +107,7 @@ export default function PortalPerformanceDiagnosis() {
       <div className="space-y-1.5">
         <div className="flex items-center gap-1.5 text-xs text-slate-400 font-normal">
           <Link
-            href="/property"
+            href={propertiesPath}
             className="hover:text-[#1865F2] cursor-pointer transition-colors"
           >
             Properties
@@ -119,7 +129,7 @@ export default function PortalPerformanceDiagnosis() {
           </div>
 
           <Link
-            href={`/property/health-score/${encodedName}`}
+            href={healthScorePath}
             className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#1865F2] text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto shrink-0 flex items-center gap-1.5 shadow-2xs"
           >
             <span>View Health Score</span>

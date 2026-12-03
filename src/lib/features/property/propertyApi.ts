@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/axios";
+import type { CreatePropertyInput, PortalPropertyRecord } from "@/types";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -20,29 +21,46 @@ export interface BookSiteVisitInput {
   propertyId?: string;
 }
 
+export interface PropertyMutationResponse<T = PortalPropertyRecord> {
+  success?: boolean;
+  message?: string;
+  data?: T;
+}
+
 export const propertyApi = {
   isUUID: (str?: string) => !!str && UUID_RE.test(str),
 
-  getMyProperties: (params?: Record<string, any>) =>
-    apiClient.get("/properties/me", { params }).then((res) => res.data),
+  getMyProperties: (params?: Record<string, unknown>) =>
+    apiClient
+      .get<PropertyMutationResponse<PortalPropertyRecord[] | { data?: PortalPropertyRecord[] }>>(
+        "/properties/me",
+        { params }
+      )
+      .then((res) => res.data),
 
   getMyProperty: (id: string) =>
-    apiClient.get(`/properties/me/${id}`).then((res) => res.data),
+    apiClient
+      .get<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/me/${id}`)
+      .then((res) => res.data),
 
-  createProperty: (data: any) =>
-    apiClient.post("/properties", data).then((res) => res.data),
+  createProperty: (data: CreatePropertyInput) =>
+    apiClient
+      .post<PropertyMutationResponse<PortalPropertyRecord>>("/properties", data)
+      .then((res) => res.data),
 
-  updateProperty: (id: string, data: any) =>
-    apiClient.put(`/properties/${id}`, data).then((res) => res.data),
+  updateProperty: (id: string, data: Partial<CreatePropertyInput>) =>
+    apiClient
+      .put<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/${id}`, data)
+      .then((res) => res.data),
 
   deleteProperty: (id: string) =>
-    apiClient.delete(`/properties/${id}`).then((res) => res.data),
+    apiClient
+      .delete<PropertyMutationResponse<unknown>>(`/properties/${id}`)
+      .then((res) => res.data),
 
   uploadPropertyImages: (propertyId: string, formData: FormData) =>
     apiClient
-      .post(`/properties/${propertyId}/images`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      })
+      .post<PropertyMutationResponse<unknown>>(`/properties/${propertyId}/images`, formData)
       .then((res) => res.data),
 
   submitEnquiry: (data: SubmitEnquiryInput) =>

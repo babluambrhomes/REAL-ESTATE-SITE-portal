@@ -43,6 +43,24 @@ export function getScopeHomePath(scope: UserScope | null): string {
   }
 }
 
+export function getScopedPortalPath(
+  pathname: string,
+  scope: UserScope | null,
+  subPath: string
+): string {
+  const normalizedSubPath = subPath.startsWith("/") ? subPath : `/${subPath}`;
+  const prefix = pathname.startsWith("/organization")
+    ? "/organization"
+    : pathname.startsWith("/seller")
+      ? "/seller"
+      : pathname.startsWith("/operations")
+        ? "/operations"
+        : scope === "ORGANIZATION" || scope === "INDIVIDUAL_SELLER" || scope === "OPERATIONS"
+          ? getScopeHomePath(scope)
+          : "";
+  return `${prefix}${normalizedSubPath}`;
+}
+
 const SECTION_SCOPE_PREFIXES: Array<{ prefix: string; scope: UserScope }> = [
   { prefix: "/seller", scope: "INDIVIDUAL_SELLER" },
   { prefix: "/organization", scope: "ORGANIZATION" },

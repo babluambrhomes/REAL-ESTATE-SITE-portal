@@ -55,6 +55,14 @@ apiClient.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${token}`;
   }
 
+  if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+    if (typeof config.headers.delete === "function") {
+      config.headers.delete("Content-Type");
+    } else {
+      delete config.headers["Content-Type"];
+    }
+  }
+
   delete config.headers["x-organization-id"];
   const { workspaces, selectedWorkspaceId } = state.workspace;
   const activeWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId);

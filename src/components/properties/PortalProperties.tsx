@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import {
   Search,
@@ -34,13 +34,14 @@ import {
 import toast from "react-hot-toast";
 import { PreviewAsSellerModal } from "@/components/shared/PortalModals";
 import { propertyApi } from "@/lib/features/property/propertyApi";
+import { useMyProperties, usePropertyMutations } from "@/lib/features/property/useProperties";
 import { crmApi } from "@/lib/features/crm/crmApi";
-import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
+import { formatPriceInr, savePropertyDraft } from "@/lib/features/property/propertyAdapter";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { Can } from "@/components/auth/Can";
 
 interface PortalPropertiesProps {
-  onPostProperty: () => void;
+  onPostProperty: (editId?: string) => void;
   onViewHealthScore?: (name?: string) => void;
   onViewDiagnosis?: (name?: string) => void;
   variant?: "dashboard" | "full";
@@ -270,6 +271,9 @@ export const PortalProperties = ({
   onSelectLead,
 }: PortalPropertiesProps) => {
   const { can } = usePermissions();
+  const myPropertiesQuery = useMyProperties();
+  const { deleteProperty: deletePropertyMutation } = usePropertyMutations();
+
   const [activeNavTab, setActiveNavTab] = useState(initialNavTab || "my-properties");
   const [activeFilterTab, setActiveFilterTab] = useState("All");
   const [searchVal, setSearchVal] = useState("");
@@ -279,7 +283,9 @@ export const PortalProperties = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState<any>(null);
-  const [propertiesList, setPropertiesList] = useState(INITIAL_PROPERTIES);
+  const [localProperties, setLocalProperties] = useState<any[]>([]);
+  const [hiddenPropertyIds, setHiddenPropertyIds] = useState<string[]>([]);
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
 
   // Additional dynamic state
   const [projectsList, setProjectsList] = useState(INITIAL_PROJECTS);
@@ -294,7 +300,30 @@ export const PortalProperties = ({
 
   const [siteVisitsList, setSiteVisitsList] = useState(SITE_VISITS_DATA);
 
+  const propertiesList = useMemo(() => {
+    const apiMapped = (myPropertiesQuery.data ?? []).map((p) => ({
+      id: p.id,
+      title: p.title,
+      subtitle: p.addressLine || p.city || "Noida",
+      price: formatPriceInr(Number(p.minPrice || p.variant?.price || p.variants?.[0]?.price || 12000000)),
+      status: p.propertyStatus === "READY_TO_MOVE" ? "Live" : "On Going",
+      views: `${p.viewsCount || 1}`,
+      leads: `${p.likesCount || 0}`,
+      location: `${p.city || "Noida"}, ${p.state || "UP"}`,
+      image: p.featuredImage || "/images/properties/tower-popular-figma.jpg",
+    }));
 
+    const combined =
+      apiMapped.length > 0
+        ? [...localProperties, ...apiMapped]
+        : [...localProperties, ...INITIAL_PROPERTIES];
+
+    return combined
+      .filter((item) => !hiddenPropertyIds.includes(item.id))
+      .map((item) =>
+        statusOverrides[item.id] ? { ...item, status: statusOverrides[item.id] } : item
+      );
+  }, [myPropertiesQuery.data, localProperties, hiddenPropertyIds, statusOverrides]);
 
   // Sync initialNavTab if prop changes
   useEffect(() => {
@@ -303,47 +332,19 @@ export const PortalProperties = ({
     }
   }, [initialNavTab]);
 
-  // Sync properties from backend API and localStorage
+  // Load legacy localStorage properties & live seller site visits
   useEffect(() => {
-    let localProps: any[] = [];
     try {
       const stored = localStorage.getItem("roofin_user_properties");
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          localProps = parsed;
+          setLocalProperties(parsed);
         }
       }
     } catch (e) {
       console.warn("Could not load stored properties", e);
     }
-
-    // Call live backend API
-    propertyApi
-      .getMyProperties()
-      .then((res: any) => {
-        const apiData = res?.data?.data || res?.data;
-        if (Array.isArray(apiData) && apiData.length > 0) {
-          const mapped = apiData.map((p: any) => ({
-            id: p.id,
-            title: p.title,
-            subtitle: p.addressLine || p.city || "Noida",
-            price: formatPriceInr(Number(p.minPrice || p.variant?.price || 12000000)),
-            status: p.propertyStatus === "READY_TO_MOVE" ? "Live" : "On Going",
-            views: `${p.viewsCount || 1}`,
-            leads: `${p.likesCount || 0}`,
-            location: `${p.city || "Noida"}, ${p.state || "UP"}`,
-            image: p.featuredImage || "/images/properties/tower-popular-figma.jpg",
-          }));
-          setPropertiesList([...localProps, ...mapped, ...INITIAL_PROPERTIES]);
-          return;
-        }
-        setPropertiesList([...localProps, ...INITIAL_PROPERTIES]);
-      })
-      .catch(() => {
-        // Smooth fallback
-        setPropertiesList([...localProps, ...INITIAL_PROPERTIES]);
-      });
 
     // Also fetch live seller site visits
     crmApi
@@ -384,26 +385,45 @@ export const PortalProperties = ({
       toast.error("You do not have permission to edit properties.");
       return;
     }
+    if (propertyApi.isUUID(prop.id)) {
+      onPostProperty(prop.id);
+      return;
+    }
     try {
-      const draft = {
+      const saved = savePropertyDraft({
+        draftId: `edit-${prop.id || Date.now()}`,
         societyName: prop.subtitle,
         selectedSubtype: prop.title?.split(" ")[2] || "Apartment",
         bhk: prop.title?.slice(0, 5) || "3 BHK",
         totalPrice: prop.price?.replace(/[^\d.,]/g, "") || "1,20,00,000",
         selectedLocality: prop.location || "Sector 124, Noida",
-      };
-      localStorage.setItem("roofin_post_property_draft", JSON.stringify(draft));
-    } catch (err) {}
+      });
+      onPostProperty(saved.draftId);
+      return;
+    } catch {}
     onPostProperty();
   };
 
-  const handleDeleteProperty = (id: string) => {
+  const handleDeleteProperty = async (id: string) => {
     if (!can("property.delete")) {
       toast.error("You do not have permission to delete properties.");
       return;
     }
-    const updated = propertiesList.filter((p) => p.id !== id);
-    setPropertiesList(updated);
+
+    if (propertyApi.isUUID(id)) {
+      try {
+        await deletePropertyMutation.mutateAsync(id);
+        setActiveMenuId(null);
+        toast.success("Property removed successfully");
+      } catch (err: unknown) {
+        const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+        toast.error(apiErr?.response?.data?.message || apiErr?.message || "Failed to delete property.");
+      }
+      return;
+    }
+
+    setHiddenPropertyIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setLocalProperties((prev) => prev.filter((p) => p.id !== id));
     try {
       const stored = localStorage.getItem("roofin_user_properties");
       if (stored) {
@@ -411,12 +431,7 @@ export const PortalProperties = ({
         const filtered = parsed.filter((p: any) => p.id !== id);
         localStorage.setItem("roofin_user_properties", JSON.stringify(filtered));
       }
-    } catch (err) {}
-
-    // Delete on backend if valid UUID
-    if (propertyApi.isUUID(id)) {
-      propertyApi.deleteProperty(id).catch(() => {});
-    }
+    } catch {}
 
     setActiveMenuId(null);
     toast.success("Property removed successfully");
@@ -429,10 +444,10 @@ export const PortalProperties = ({
     }
     const isCurrentlySold = currentStatus === "Sold" || currentStatus === "Rented";
     const newStatus = isCurrentlySold ? "On Going" : "Sold";
-    const updated = propertiesList.map((p) =>
-      p.id === id ? { ...p, status: newStatus } : p
+    setStatusOverrides((prev) => ({ ...prev, [id]: newStatus }));
+    setLocalProperties((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p))
     );
-    setPropertiesList(updated);
     try {
       const stored = localStorage.getItem("roofin_user_properties");
       if (stored) {
@@ -442,7 +457,7 @@ export const PortalProperties = ({
         );
         localStorage.setItem("roofin_user_properties", JSON.stringify(mapped));
       }
-    } catch (err) {}
+    } catch {}
     setActiveMenuId(null);
     toast.success(`Property marked as ${newStatus}`);
   };
@@ -579,7 +594,7 @@ export const PortalProperties = ({
 
             <button
               type="button"
-              onClick={onPostProperty}
+              onClick={() => onPostProperty()}
               className={`px-6 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-[13px] shadow-sm transition-all cursor-pointer active:scale-98 ${
                 can("property.create") ? "" : "hidden"
               }`}

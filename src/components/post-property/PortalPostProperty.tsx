@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAppSelector } from "@/store/hooks";
 import {
   Building2,
@@ -37,9 +39,24 @@ import {
   Users,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { usePropertyDetail, usePropertyMutations } from "@/lib/features/property/useProperties";
+import {
+  deletePropertyDraft,
+  getSavedPropertyDrafts,
+  savePropertyDraft,
+} from "@/lib/features/property/propertyAdapter";
 import { propertyApi } from "@/lib/features/property/propertyApi";
+import { getScopedPortalPath } from "@/lib/auth/access-control";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { Can } from "@/components/auth/Can";
+import type { CreatePropertyInput, PropertyDraft } from "@/types";
+
+interface UploadedPhotoItem {
+  id: string;
+  tag: string;
+  img: string;
+  file?: File;
+}
 
 interface PortalPostPropertyProps {
   onCancel: () => void;
@@ -136,14 +153,32 @@ export const PortalPostProperty = ({
   onCancel,
   onComplete,
 }: PortalPostPropertyProps) => {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const editParam = searchParams.get("edit");
+  const draftParam = searchParams.get("draft");
+  const editId = editParam && propertyApi.isUUID(editParam) ? editParam : null;
+  const isEditMode = Boolean(editId);
+  const resumeDraftId = draftParam || (!isEditMode ? editParam : null);
+
   const { user } = useAppSelector((state) => state.auth);
-  const { can } = usePermissions();
+  const { can, workspace, userScope } = usePermissions();
+  const isWorkspaceVerified =
+    !workspace?.verificationStatus ||
+    workspace.verificationStatus.toUpperCase() === "VERIFIED";
+  const kycPath = getScopedPortalPath(pathname, userScope, "/kyc-documents");
+  const editDetailQuery = usePropertyDetail(editId);
+  const { createProperty, updateProperty, uploadImages } = usePropertyMutations();
   const listedUserName =
     [user?.person?.firstName, user?.person?.lastName].filter(Boolean).join(" ") ||
     user?.email ||
     "";
 
   const [currentStep, setCurrentStep] = useState(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showHelpGuide, setShowHelpGuide] = useState(false);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(resumeDraftId);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const tourInputRef = useRef<HTMLInputElement>(null);
@@ -219,7 +254,7 @@ export const PortalPostProperty = ({
 
   // Step 6: Media
   const [activeMediaFilter, setActiveMediaFilter] = useState("All Media");
-  const [uploadedPhotos, setUploadedPhotos] = useState<Array<{ id: string; tag: string; img: string }>>([
+  const [uploadedPhotos, setUploadedPhotos] = useState<UploadedPhotoItem[]>([
     { id: "1", tag: "01 Exterior View", img: "/images/subtypes/apartment.png" },
     { id: "2", tag: "02 Living Room", img: "/images/properties/luxury-living-room.jpg" },
     { id: "3", tag: "03 Villa Exterior", img: "/images/subtypes/villa.png" },
@@ -249,49 +284,106 @@ export const PortalPostProperty = ({
   const [customKeyword, setCustomKeyword] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  // 1. Auto-Hydrate saved draft from localStorage on mount
+  // 1. Hydrate a specific draft when ?draft=<id> is provided (never overwrite fresh "New Property")
   useEffect(() => {
+    if (isEditMode || !resumeDraftId) return;
     try {
-      const savedDraft = localStorage.getItem("roofin_post_property_draft");
-      if (savedDraft) {
-        const d = JSON.parse(savedDraft);
-        if (d.sellerRole) setSellerRole(d.sellerRole);
-        if (d.agencyName) setAgencyName(d.agencyName);
-        if (d.reraNumber) setReraNumber(d.reraNumber);
-        if (d.monthlyRent) setMonthlyRent(d.monthlyRent);
-        if (d.securityDeposit) setSecurityDeposit(d.securityDeposit);
-        if (d.preferredTenant) setPreferredTenant(d.preferredTenant);
-        if (d.availableFrom) setAvailableFrom(d.availableFrom);
-        if (d.propertyType) setPropertyType(d.propertyType);
-        if (d.propertyCategory) setPropertyCategory(d.propertyCategory);
-        if (d.societyName) setSocietyName(d.societyName);
-        if (d.selectedSubtype) setSelectedSubtype(d.selectedSubtype);
-        if (d.locationSearch) setLocationSearch(d.locationSearch);
-        if (d.selectedCity) setSelectedCity(d.selectedCity);
-        if (d.selectedLocality) setSelectedLocality(d.selectedLocality);
-        if (d.towerBlock) setTowerBlock(d.towerBlock);
-        if (d.pinCode) setPinCode(d.pinCode);
-        if (d.fullAddress) setFullAddress(d.fullAddress);
-        if (d.bhk) setBhk(d.bhk);
-        if (d.builtUpArea) setBuiltUpArea(d.builtUpArea);
-        if (d.floorNumber) setFloorNumber(d.floorNumber);
-        if (d.totalFloor) setTotalFloor(d.totalFloor);
-        if (d.constructionStatus) setConstructionStatus(d.constructionStatus);
-        if (d.aboutDescription) setAboutDescription(d.aboutDescription);
-        if (d.furnishType) setFurnishType(d.furnishType);
-        if (d.facing) setFacing(d.facing);
-        if (d.inclusions) setInclusions(d.inclusions);
-        if (d.salesPrice) setSalesPrice(d.salesPrice);
-        if (d.totalPrice) setTotalPrice(d.totalPrice);
-        if (d.maintenanceCharges) setMaintenanceCharges(d.maintenanceCharges);
-        if (d.bookingAmount) setBookingAmount(d.bookingAmount);
-        if (d.negotiable) setNegotiable(d.negotiable);
-        if (d.currentStep && typeof d.currentStep === "number") setCurrentStep(d.currentStep);
+      const drafts = getSavedPropertyDrafts();
+      const d = drafts.find((item) => item.draftId === resumeDraftId || item.id === resumeDraftId);
+      if (!d) return;
+
+      setActiveDraftId(d.draftId ?? resumeDraftId);
+      if (d.sellerRole) setSellerRole(d.sellerRole);
+      if (d.agencyName) setAgencyName(d.agencyName);
+      if (d.reraNumber) setReraNumber(d.reraNumber);
+      if (d.monthlyRent) setMonthlyRent(d.monthlyRent);
+      if (d.securityDeposit) setSecurityDeposit(d.securityDeposit);
+      if (d.preferredTenant) setPreferredTenant(d.preferredTenant);
+      if (d.availableFrom) setAvailableFrom(d.availableFrom);
+      if (d.propertyType) setPropertyType(d.propertyType);
+      if (d.propertyCategory) setPropertyCategory(d.propertyCategory);
+      if (d.societyName) setSocietyName(d.societyName);
+      if (d.selectedSubtype) setSelectedSubtype(d.selectedSubtype);
+      if (d.locationSearch) setLocationSearch(d.locationSearch);
+      if (d.selectedCity) setSelectedCity(d.selectedCity);
+      if (d.selectedLocality) setSelectedLocality(d.selectedLocality);
+      if (d.towerBlock) setTowerBlock(d.towerBlock);
+      if (d.pinCode) setPinCode(d.pinCode);
+      if (d.fullAddress) setFullAddress(d.fullAddress);
+      if (d.bhk) setBhk(d.bhk);
+      if (d.builtUpArea) setBuiltUpArea(d.builtUpArea);
+      if (d.floorNumber) setFloorNumber(d.floorNumber);
+      if (d.totalFloor) setTotalFloor(d.totalFloor);
+      if (d.constructionStatus) setConstructionStatus(d.constructionStatus);
+      if (d.aboutDescription) setAboutDescription(d.aboutDescription);
+      if (d.furnishType) setFurnishType(d.furnishType);
+      if (d.facing) setFacing(d.facing);
+      if (d.inclusions) setInclusions(d.inclusions);
+      if (d.floorPlanCounts) setFloorPlanCounts(d.floorPlanCounts);
+      if (d.salesPrice) setSalesPrice(d.salesPrice);
+      if (d.totalPrice) setTotalPrice(d.totalPrice);
+      if (d.maintenanceCharges) setMaintenanceCharges(d.maintenanceCharges);
+      if (d.bookingAmount) setBookingAmount(d.bookingAmount);
+      if (d.negotiable) setNegotiable(d.negotiable);
+      if (d.priceJustification) setPriceJustification(d.priceJustification);
+      if (d.selectedAmenityIds) {
+        setAmenitiesList((prev) =>
+          prev.map((a) => ({ ...a, selected: d.selectedAmenityIds!.includes(a.id) }))
+        );
       }
+      if (d.selectedAdvantages) setSelectedAdvantages(d.selectedAdvantages);
+      if (d.propertyHighlights) setPropertyHighlights(d.propertyHighlights);
+      if (d.seoKeywords) setSeoKeywords(d.seoKeywords);
+      if (d.currentStep && typeof d.currentStep === "number") setCurrentStep(d.currentStep);
     } catch (e) {
       console.warn("Could not load draft from localStorage", e);
     }
-  }, []);
+  }, [isEditMode, resumeDraftId]);
+
+  // 1b. Hydrate form when editing an existing property from API (?edit=<id>)
+  useEffect(() => {
+    const prop = editDetailQuery.data;
+    if (!isEditMode || !prop) return;
+
+    const primaryVariant = prop.variants?.[0] || prop.variant;
+    if (prop.transactionType === "RENT") setPropertyCategory("Rent");
+    else if (prop.transactionType === "SALE") setPropertyCategory("Sell");
+
+    if (prop.propertyStatus) {
+      setConstructionStatus(
+        prop.propertyStatus === "READY_TO_MOVE" ? "Ready to Move" : "Under Construction"
+      );
+    }
+    if (prop.city) setSelectedCity(prop.city);
+    if (prop.pincode) setPinCode(prop.pincode);
+    if (prop.addressLine) {
+      setSocietyName(prop.addressLine);
+      setFullAddress(prop.addressLine);
+    }
+    if (prop.description) setAboutDescription(prop.description);
+    if (primaryVariant?.bedrooms) setBhk(`${primaryVariant.bedrooms} BHK`);
+    if (primaryVariant?.bathrooms) {
+      setFloorPlanCounts((prev) => ({ ...prev, Bathrooms: primaryVariant.bathrooms! }));
+    }
+    if (primaryVariant?.totalArea) setBuiltUpArea(String(primaryVariant.totalArea));
+    if (primaryVariant?.price) {
+      const formattedPrice = Number(primaryVariant.price).toLocaleString("en-IN");
+      if (prop.transactionType === "RENT") {
+        setMonthlyRent(formattedPrice);
+      }
+      setTotalPrice(formattedPrice);
+      setSalesPrice(formattedPrice);
+    }
+    if (primaryVariant?.furnishingStatus) {
+      setFurnishType(
+        primaryVariant.furnishingStatus === "FURNISHED"
+          ? "Fully Furnished"
+          : primaryVariant.furnishingStatus === "SEMI_FURNISHED"
+            ? "Semi-Furnished"
+            : "Unfurnished"
+      );
+    }
+  }, [isEditMode, editDetailQuery.data]);
 
   // 2. Auto-Calculate Price Per Sq.Ft whenever Total Price or Built-up Area changes
   useEffect(() => {
@@ -412,9 +504,8 @@ export const PortalPostProperty = ({
 
   // AI Description Generator
   const handleGenerateAiDescription = () => {
-    const generated = `Presenting a premium ${bhk} ${selectedSubtype} located in ${
-      societyName || "Sector 103, Noida Extension"
-    }. This beautiful home faces ${facing} direction and is situated on ${floorNumber} of an elegant ${totalFloor} building. Spread over a generous super built-up area of ${builtUpArea} sq.ft, the home is ${furnishType.toLowerCase()} with high-end modular fittings, spacious sunlit balconies, and 24x7 security. A ready-to-move sanctuary perfect for modern family living.`;
+    const generated = `Presenting a premium ${bhk} ${selectedSubtype} located in ${societyName || "Sector 103, Noida Extension"
+      }. This beautiful home faces ${facing} direction and is situated on ${floorNumber} of an elegant ${totalFloor} building. Spread over a generous super built-up area of ${builtUpArea} sq.ft, the home is ${furnishType.toLowerCase()} with high-end modular fittings, spacious sunlit balconies, and 24x7 security. A ready-to-move sanctuary perfect for modern family living.`;
     setAboutDescription(generated);
     toast.success("AI description generated!");
   };
@@ -483,8 +574,8 @@ export const PortalPostProperty = ({
     propertyType === "Residential"
       ? RESIDENTIAL_SUBTYPES
       : propertyType === "Commercial"
-      ? COMMERCIAL_SUBTYPES
-      : PLOT_SUBTYPES;
+        ? COMMERCIAL_SUBTYPES
+        : PLOT_SUBTYPES;
 
   // Validation function per step
   const validateStep = (step: number): boolean => {
@@ -530,9 +621,14 @@ export const PortalPostProperty = ({
     }
 
     if (step === 4) {
-      const cleanPrice = totalPrice.replace(/[^\d]/g, "");
+      const activePriceRaw = propertyCategory === "Sell" ? totalPrice : monthlyRent;
+      const cleanPrice = activePriceRaw.replace(/[^\d]/g, "");
       if (!cleanPrice || parseInt(cleanPrice, 10) <= 0) {
-        toast.error("Please enter the Total / Expected Price.");
+        toast.error(
+          propertyCategory === "Sell"
+            ? "Please enter the Total / Expected Price."
+            : "Please enter the Monthly Rent."
+        );
         return false;
       }
       return true;
@@ -550,95 +646,113 @@ export const PortalPostProperty = ({
     return true;
   };
 
-  const handleNext = () => {
-    if (!can("property.create")) {
-      toast.error("You do not have permission to create properties.");
+  const buildPropertyPayload = (): CreatePropertyInput => {
+    const activePriceRaw = propertyCategory === "Sell" ? totalPrice : monthlyRent;
+    const cleanPrice = parseInt(activePriceRaw.replace(/[^\d]/g, ""), 10) || 12000000;
+    const cleanArea = parseInt(builtUpArea.replace(/[^\d]/g, ""), 10) || 1500;
+    const cleanRate = Math.round(cleanPrice / (cleanArea || 1));
+
+    return {
+      title: `${bhk} ${selectedSubtype} in ${societyName || selectedLocality}`,
+      description:
+        aboutDescription ||
+        `${bhk} luxury ${selectedSubtype} located at ${selectedLocality}, ${selectedCity}.`,
+      transactionType: propertyCategory === "Rent" ? "RENT" : "SALE",
+      propertyType: selectedSubtype
+        ? selectedSubtype.toUpperCase().replace(/\s+/g, "_")
+        : "APARTMENT",
+      propertyStatus: constructionStatus.toLowerCase().includes("ready")
+        ? "READY_TO_MOVE"
+        : "UNDER_CONSTRUCTION",
+      city: selectedCity || "Noida",
+      state: "Uttar Pradesh",
+      pincode: pinCode.replace(/\D/g, "") || "201301",
+      addressLine: `${towerBlock ? `Tower ${towerBlock}, ` : ""}${societyName || selectedLocality}`,
+      variants: [
+        {
+          variantName: `${bhk} ${selectedSubtype}`,
+          bedrooms: parseInt(bhk, 10) || 3,
+          bathrooms: floorPlanCounts["Bathrooms"] || 2,
+          price: cleanPrice,
+          pricePerSqft: cleanRate,
+          totalArea: cleanArea,
+          totalAreaUnit: "SQ_FT",
+          furnishingStatus:
+            furnishType === "Fully Furnished"
+              ? "FURNISHED"
+              : furnishType === "Semi-Furnished"
+                ? "SEMI_FURNISHED"
+                : "UNFURNISHED",
+          availabilityStatus: "AVAILABLE",
+        },
+      ],
+    };
+  };
+
+  const handleNext = async () => {
+    const requiredAction = isEditMode ? "property.update" : "property.create";
+    if (!can(requiredAction)) {
+      toast.error(
+        isEditMode
+          ? "You do not have permission to update properties."
+          : "You do not have permission to create properties."
+      );
       return;
     }
-    if (!validateStep(currentStep)) return;
+    if (!validateStep(currentStep) || isSubmitting) return;
 
     if (currentStep < 7) {
       setCurrentStep((prev) => prev + 1);
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } else {
-      // Step 7: Final Publishing Listing
-      const cleanPrice = parseInt(totalPrice.replace(/[^\d]/g, ""), 10) || 12000000;
-      const cleanArea = parseInt(builtUpArea.replace(/[^\d]/g, ""), 10) || 1500;
-      const cleanRate = Math.round(cleanPrice / (cleanArea || 1));
+      return;
+    }
 
-      // Construct live backend payload according to backend schema
-      const backendPayload = {
-        title: `${bhk} ${selectedSubtype} in ${societyName || selectedLocality}`,
-        description: aboutDescription || `${bhk} luxury ${selectedSubtype} located at ${selectedLocality}, ${selectedCity}.`,
-        transactionType: propertyCategory === "Rent" ? "RENT" : "SALE",
-        propertyType: selectedSubtype ? selectedSubtype.toUpperCase().replace(/\s+/g, "_") : "APARTMENT",
-        propertyStatus: constructionStatus === "ready" ? "READY_TO_MOVE" : "UNDER_CONSTRUCTION",
-        city: selectedCity || "Noida",
-        state: "Uttar Pradesh",
-        pincode: pinCode.replace(/\D/g, "") || "201301",
-        addressLine: `${towerBlock ? `Tower ${towerBlock}, ` : ""}${societyName || selectedLocality}`,
-        variants: [
-          {
-            variantName: `${bhk} ${selectedSubtype}`,
-            bedrooms: parseInt(bhk) || 3,
-            bathrooms: floorPlanCounts["Bathrooms"] || 2,
-            price: cleanPrice,
-            pricePerSqft: cleanRate,
-            totalArea: cleanArea,
-            totalAreaUnit: "SQ_FT",
-            furnishingStatus: furnishType === "Fully Furnished" ? "FURNISHED" : furnishType === "Semi-Furnished" ? "SEMI_FURNISHED" : "UNFURNISHED",
-            availabilityStatus: "AVAILABLE",
-          },
-        ],
-      };
+    const payload = buildPropertyPayload();
+    setIsSubmitting(true);
 
-      // Call backend API asynchronously (no UI delay or blocking)
-      propertyApi
-        .createProperty(backendPayload)
-        .then((res: any) => {
-          if (res?.data?.id && uploadedPhotos.length > 0) {
-            const formData = new FormData();
-            uploadedPhotos.forEach((p: any) => {
-              if (p.file) formData.append("images", p.file);
-            });
-            propertyApi.uploadPropertyImages(res.data.id, formData).catch(() => {});
-          }
-        })
-        .catch((err) => {
-          console.log("Backend sync saved to local storage fallback:", err?.message || err);
+    try {
+      const response =
+        isEditMode && editId
+          ? await updateProperty.mutateAsync({ id: editId, payload })
+          : await createProperty.mutateAsync(payload);
+
+      const savedPropertyId = response?.data?.id || editId;
+      const filesToUpload = uploadedPhotos.filter((photo) => Boolean(photo.file));
+
+      if (savedPropertyId && filesToUpload.length > 0) {
+        const formData = new FormData();
+        filesToUpload.forEach((photo) => {
+          if (photo.file) formData.append("images", photo.file);
         });
 
-      try {
-        const newProperty = {
-          id: `prop-${Date.now()}`,
-          title: `${bhk} ${selectedSubtype}`,
-          subtitle: societyName || "The Terraces At Max",
-          price: totalPrice.startsWith("₹") ? totalPrice : `₹ ${totalPrice}`,
-          status: "Under Review",
-          views: "1",
-          leads: "0",
-          location: `${selectedLocality}, ${selectedCity}`,
-          image: uploadedPhotos[0]?.img || "/images/subtypes/apartment.png",
-          category: propertyCategory,
-          propertyType,
-          builtUpArea: `${builtUpArea} sq.ft`,
-          createdAt: new Date().toISOString(),
-        };
-
-        const existing = localStorage.getItem("roofin_user_properties");
-        const list = existing ? JSON.parse(existing) : [];
-        list.unshift(newProperty);
-        localStorage.setItem("roofin_user_properties", JSON.stringify(list));
-
-        // Clear draft after publish
-        localStorage.removeItem("roofin_post_property_draft");
-        toast.success("Listing published successfully! It is now under review.");
-      } catch (err) {
-        console.error(err);
+        try {
+          await uploadImages.mutateAsync({ propertyId: savedPropertyId, formData });
+        } catch {
+          toast.error("Property saved, but some images could not be uploaded.");
+        }
       }
 
+      if (!isEditMode && activeDraftId) {
+        deletePropertyDraft(activeDraftId);
+        setActiveDraftId(null);
+      }
+
+      toast.success(
+        isEditMode
+          ? "Property updated successfully!"
+          : "Listing published successfully! It is now under review."
+      );
       setIsSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+      const errorMessage =
+        apiErr?.response?.data?.message ||
+        apiErr?.message ||
+        "Could not publish property. Please try again.";
+      toast.error(errorMessage);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -677,7 +791,7 @@ export const PortalPostProperty = ({
       return;
     }
     try {
-      const draftData = {
+      const draftData: PropertyDraft = {
         sellerRole,
         agencyName,
         reraNumber,
@@ -704,6 +818,7 @@ export const PortalPostProperty = ({
         furnishType,
         facing,
         inclusions,
+        floorPlanCounts,
         salesPrice,
         pricePerSqft,
         totalPrice,
@@ -711,14 +826,20 @@ export const PortalPostProperty = ({
         bookingAmount,
         negotiable,
         priceJustification,
+        selectedAmenityIds: amenitiesList.filter((a) => a.selected).map((a) => a.id),
+        selectedAdvantages,
         propertyHighlights,
         seoKeywords,
         currentStep,
         savedAt: new Date().toISOString(),
       };
-      localStorage.setItem("roofin_post_property_draft", JSON.stringify(draftData));
-      toast.success("Draft saved successfully to your browser!");
-    } catch (err) {
+      const savedDraft = savePropertyDraft({
+        ...draftData,
+        draftId: activeDraftId ?? undefined,
+      });
+      setActiveDraftId(savedDraft.draftId ?? null);
+      toast.success("Draft saved! You can view all drafts under Drafts.");
+    } catch {
       toast.error("Could not save draft");
     }
   };
@@ -738,10 +859,12 @@ export const PortalPostProperty = ({
           <div className="w-1.5 h-11 bg-[#1865F2] rounded-full mr-3.5 shrink-0" />
           <div>
             <h2 className="text-[20px] sm:text-[22px] font-bold text-[#0B132B] tracking-tight">
-              Post a Property
+              {isEditMode ? "Edit Property" : "Post a Property"}
             </h2>
             <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5">
-              List your property in a few simple steps. IT only takes 2-3 minutes
+              {isEditMode && editDetailQuery.isLoading
+                ? "Loading saved property details..."
+                : "List your property in a few simple steps. It only takes 2-3 minutes"}
             </p>
           </div>
         </div>
@@ -759,12 +882,53 @@ export const PortalPostProperty = ({
           </div>
           <button
             type="button"
+            onClick={() => setShowHelpGuide((prev) => !prev)}
             className="ml-2 px-3.5 py-1.5 rounded-lg border border-slate-300 hover:border-[#1865F2] text-[11px] font-semibold text-[#1865F2] bg-white transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
           >
-            View Help Guide ➔
+            {showHelpGuide ? "Hide Help Guide" : "View Help Guide ➔"}
           </button>
         </div>
       </div>
+
+      {showHelpGuide && (
+        <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4 sm:p-5 text-xs text-slate-700 space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="font-bold text-[#0B132B]">Quick Guide: Posting a Great Listing</h4>
+            <button
+              type="button"
+              onClick={() => setShowHelpGuide(false)}
+              className="text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11.5px] text-slate-600 list-disc pl-4">
+            <li>Enter exact Society/Project name, City, Locality, and 6-digit Pincode.</li>
+            <li>Upload clear exterior and interior photos (first photo becomes Cover).</li>
+            <li>Use <strong>Save as Draft</strong> anytime — multiple drafts are saved separately.</li>
+            <li>Review all details in Step 7 before clicking Publish / Update Listing.</li>
+          </ul>
+        </div>
+      )}
+
+      {!isWorkspaceVerified && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-amber-900">
+            <Clock size={16} className="text-amber-600 shrink-0" />
+            <span>
+              <strong>Verification pending ({workspace?.verificationStatus}):</strong>{" "}
+              You can save drafts now, and publishing a listing requires verification.
+            </span>
+          </div>
+          <Link
+            href={kycPath}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors shrink-0 self-start sm:self-auto"
+          >
+            <span>Complete KYC</span>
+            <ArrowRight size={13} />
+          </Link>
+        </div>
+      )}
 
       {/* 2. 7-Step Stepper Progress Bar (Figma 1:1) */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 sm:px-8 shadow-2xs">
@@ -783,9 +947,8 @@ export const PortalPostProperty = ({
                     {st.num}
                   </div>
                   <span
-                    className={`text-[13px] font-semibold whitespace-nowrap ${
-                      isCurrent ? "text-[#0B132B] font-bold" : "text-slate-700 font-medium"
-                    }`}
+                    className={`text-[13px] font-semibold whitespace-nowrap ${isCurrent ? "text-[#0B132B] font-bold" : "text-slate-700 font-medium"
+                      }`}
                   >
                     {st.label}
                   </span>
@@ -831,16 +994,14 @@ export const PortalPostProperty = ({
                     key={role.id}
                     type="button"
                     onClick={() => setSellerRole(role.id as any)}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                      isSelected
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${isSelected
                         ? "border-2 border-[#1865F2] bg-[#EAF2FF] shadow-2xs"
                         : "border-slate-200 bg-white hover:border-slate-300"
-                    }`}
+                      }`}
                   >
                     <div
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                        isSelected ? "bg-[#1865F2] text-white" : "bg-slate-100 text-slate-600"
-                      }`}
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? "bg-[#1865F2] text-white" : "bg-slate-100 text-slate-600"
+                        }`}
                     >
                       <Icon size={17} />
                     </div>
@@ -914,16 +1075,15 @@ export const PortalPostProperty = ({
                             item.id === "Residential"
                               ? RESIDENTIAL_SUBTYPES
                               : item.id === "Commercial"
-                              ? COMMERCIAL_SUBTYPES
-                              : PLOT_SUBTYPES;
+                                ? COMMERCIAL_SUBTYPES
+                                : PLOT_SUBTYPES;
                           if (list[0]) setSelectedSubtype(list[0].label);
                         }
                       }}
-                      className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border flex items-center gap-2 cursor-pointer ${
-                        isSelected
+                      className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border flex items-center gap-2 cursor-pointer ${isSelected
                           ? "border-2 border-[#1865F2] bg-[#EAF2FF] text-[#1865F2] shadow-2xs font-bold"
                           : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                      }`}
+                        }`}
                     >
                       <Icon size={14} className={isSelected ? "text-[#1865F2]" : "text-slate-500"} />
                       <span>{item.label}</span>
@@ -951,11 +1111,10 @@ export const PortalPostProperty = ({
                       key={item.id}
                       type="button"
                       onClick={() => setPropertyCategory(item.id as any)}
-                      className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border flex items-center gap-2 cursor-pointer ${
-                        isSelected
+                      className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border flex items-center gap-2 cursor-pointer ${isSelected
                           ? "border-2 border-[#1865F2] bg-[#EAF2FF] text-[#1865F2] shadow-2xs font-bold"
                           : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                      }`}
+                        }`}
                     >
                       <Icon size={14} className={isSelected ? "text-[#1865F2]" : "text-slate-500"} />
                       <span>{item.label}</span>
@@ -1012,17 +1171,17 @@ export const PortalPostProperty = ({
                   <div
                     key={sub.id}
                     onClick={() => setSelectedSubtype(sub.label)}
-                    className={`rounded-xl border overflow-hidden transition-all cursor-pointer group bg-white shadow-2xs ${
-                      isSelected
+                    className={`rounded-xl border overflow-hidden transition-all cursor-pointer group bg-white shadow-2xs ${isSelected
                         ? "border-2 border-[#1865F2] ring-2 ring-blue-100/60"
                         : "border-slate-200 hover:border-slate-300"
-                    }`}
+                      }`}
                   >
                     <div className="relative h-20 sm:h-22 w-full overflow-hidden bg-slate-100">
                       <Image
                         src={sub.img}
                         alt={sub.label}
                         fill
+                        sizes="(max-width: 640px) 50vw, 180px"
                         className="object-cover group-hover:scale-105 transition-transform duration-200"
                         onError={(e) => {
                           (e.target as any).src = "/images/subtypes/apartment.png";
@@ -1031,9 +1190,8 @@ export const PortalPostProperty = ({
                     </div>
                     <div className="p-2 text-center bg-white">
                       <span
-                        className={`block text-[11px] truncate leading-tight ${
-                          isSelected ? "font-bold text-[#1865F2]" : "font-medium text-slate-700"
-                        }`}
+                        className={`block text-[11px] truncate leading-tight ${isSelected ? "font-bold text-[#1865F2]" : "font-medium text-slate-700"
+                          }`}
                       >
                         {sub.label}
                       </span>
@@ -1138,11 +1296,10 @@ export const PortalPostProperty = ({
                   if (loc.toLowerCase().includes("greater noida")) setSelectedCity("Greater Noida");
                   else if (loc.toLowerCase().includes("noida")) setSelectedCity("Noida");
                 }}
-                className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 cursor-pointer ${
-                  locationSearch.includes(loc)
+                className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 cursor-pointer ${locationSearch.includes(loc)
                     ? "bg-[#1865F2] text-white border-[#1865F2]"
                     : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                }`}
+                  }`}
               >
                 {loc}
               </button>
@@ -1157,6 +1314,7 @@ export const PortalPostProperty = ({
                 src="/temp_check_img2.jpg"
                 alt="Map View"
                 fill
+                sizes="(max-width: 1024px) 100vw, 60vw"
                 className="object-cover"
                 onError={(e) => {
                   (e.target as any).src = "/banner/price_trends.png";
@@ -1178,18 +1336,16 @@ export const PortalPostProperty = ({
                 <button
                   type="button"
                   onClick={() => setMapMode("map")}
-                  className={`px-3 py-1 rounded-lg transition-colors ${
-                    mapMode === "map" ? "bg-[#1865F2] text-white" : "text-slate-600"
-                  }`}
+                  className={`px-3 py-1 rounded-lg transition-colors ${mapMode === "map" ? "bg-[#1865F2] text-white" : "text-slate-600"
+                    }`}
                 >
                   Map View
                 </button>
                 <button
                   type="button"
                   onClick={() => setMapMode("satellite")}
-                  className={`px-3 py-1 rounded-lg transition-colors ${
-                    mapMode === "satellite" ? "bg-[#1865F2] text-white" : "text-slate-600"
-                  }`}
+                  className={`px-3 py-1 rounded-lg transition-colors ${mapMode === "satellite" ? "bg-[#1865F2] text-white" : "text-slate-600"
+                    }`}
                 >
                   Satellite View
                 </button>
@@ -1303,11 +1459,10 @@ export const PortalPostProperty = ({
                       key={val}
                       type="button"
                       onClick={() => setBhk(val)}
-                      className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${
-                        bhk === val
+                      className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${bhk === val
                           ? "bg-[#EAF2FF] text-[#1865F2] border-[#1865F2]"
                           : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                      }`}
+                        }`}
                     >
                       {val}
                     </button>
@@ -1389,11 +1544,10 @@ export const PortalPostProperty = ({
                       key={st}
                       type="button"
                       onClick={() => setConstructionStatus(st)}
-                      className={`px-3 py-1.5 rounded-lg text-[10.5px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${
-                        constructionStatus === st
+                      className={`px-3 py-1.5 rounded-lg text-[10.5px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${constructionStatus === st
                           ? "bg-[#EAF2FF] text-[#1865F2] border-[#1865F2]"
                           : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                      }`}
+                        }`}
                     >
                       {st}
                     </button>
@@ -1438,11 +1592,10 @@ export const PortalPostProperty = ({
                       key={f}
                       type="button"
                       onClick={() => setFurnishType(f)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                        furnishType === f
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${furnishType === f
                           ? "bg-[#EAF2FF] text-[#1865F2] border-[#1865F2]"
                           : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                      }`}
+                        }`}
                     >
                       {f}
                     </button>
@@ -1539,11 +1692,10 @@ export const PortalPostProperty = ({
                   <div
                     key={item.key}
                     onClick={() => updateInclusionCount(item.key, isSelected ? -1 : 1)}
-                    className={`h-14 rounded-lg border px-3 py-1.5 flex items-center gap-2.5 transition-colors cursor-pointer shadow-2xs ${
-                      isSelected
+                    className={`h-14 rounded-lg border px-3 py-1.5 flex items-center gap-2.5 transition-colors cursor-pointer shadow-2xs ${isSelected
                         ? "border-[#1865F2] bg-[#F2F7FF]"
                         : "border-[#E2E8F0] bg-white hover:border-slate-300"
-                    }`}
+                      }`}
                   >
                     <div className="w-8 h-8 rounded-full bg-[#EEF4FE] flex items-center justify-center shrink-0">
                       <Image
@@ -1940,11 +2092,10 @@ export const PortalPostProperty = ({
                     prev.map((a, i) => (i === idx ? { ...a, selected: !a.selected } : a))
                   );
                 }}
-                className={`p-3 rounded-xl border flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer ${
-                  item.selected
+                className={`p-3 rounded-xl border flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer ${item.selected
                     ? "border-[#1865F2] bg-blue-50/60 shadow-2xs"
                     : "border-slate-200 bg-white hover:border-slate-300"
-                }`}
+                  }`}
               >
                 <div className="w-8 h-8 rounded-lg flex items-center justify-center">
                   <Image
@@ -2030,11 +2181,10 @@ export const PortalPostProperty = ({
                         </div>
                       </div>
                       <div
-                        className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
-                          isChecked
+                        className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${isChecked
                             ? "bg-[#1865F2] border-[#1865F2] text-white"
                             : "border-slate-300 bg-white"
-                        }`}
+                          }`}
                       >
                         {isChecked && <Check size={14} />}
                       </div>
@@ -2069,11 +2219,10 @@ export const PortalPostProperty = ({
                 key={m}
                 type="button"
                 onClick={() => setActiveMediaFilter(m)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                  activeMediaFilter === m
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${activeMediaFilter === m
                     ? "bg-[#1865F2] text-white border-[#1865F2]"
                     : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                }`}
+                  }`}
               >
                 {m}
               </button>
@@ -2105,7 +2254,7 @@ export const PortalPostProperty = ({
               {/* Dynamic uploaded photo thumbnails */}
               {uploadedPhotos.map((item) => (
                 <div key={item.id} className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 min-h-[120px] group shadow-2xs">
-                  <Image src={item.img} alt={item.tag} fill className="object-cover" />
+                  <Image src={item.img} alt={item.tag} fill sizes="(max-width: 640px) 50vw, 180px" className="object-cover" />
                   <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/60 text-white text-[9px] font-bold">
                     {item.tag}
                   </span>
@@ -2149,9 +2298,8 @@ export const PortalPostProperty = ({
               ) : (
                 <div
                   onClick={() => videoInputRef.current?.click()}
-                  className={`rounded-xl border-2 border-dashed border-slate-200 hover:border-blue-300 p-6 flex flex-col items-center justify-center text-center bg-slate-50/50 hover:bg-blue-50/30 transition-colors cursor-pointer ${
-                    can("video.upload") ? "" : "hidden"
-                  }`}
+                  className={`rounded-xl border-2 border-dashed border-slate-200 hover:border-blue-300 p-6 flex flex-col items-center justify-center text-center bg-slate-50/50 hover:bg-blue-50/30 transition-colors cursor-pointer ${can("video.upload") ? "" : "hidden"
+                    }`}
                 >
                   <Video size={24} className="text-[#1865F2] mb-2" />
                   <span className="text-xs font-bold text-slate-800">Upload Video Tour</span>
@@ -2217,11 +2365,10 @@ export const PortalPostProperty = ({
                     key={h}
                     type="button"
                     onClick={() => toggleHighlight(h)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 ${
-                      isSelected
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 ${isSelected
                         ? "bg-[#1865F2] text-white border-[#1865F2] shadow-2xs"
                         : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                    }`}
+                      }`}
                   >
                     <span>{isSelected ? "✓" : "+"}</span>
                     <span>{h}</span>
@@ -2256,11 +2403,10 @@ export const PortalPostProperty = ({
                         key={kw}
                         type="button"
                         onClick={() => toggleKeyword(kw)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 ${
-                          isSelected
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 ${isSelected
                             ? "bg-[#1865F2] text-white border-[#1865F2]"
                             : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                        }`}
+                          }`}
                       >
                         <span>{isSelected ? "✓" : "+"}</span>
                         <span>{kw}</span>
@@ -2331,11 +2477,10 @@ export const PortalPostProperty = ({
                         onClick={() => {
                           if (type !== "All") setPropertyType(type as any);
                         }}
-                        className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border cursor-pointer ${
-                          propertyType === type
+                        className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border cursor-pointer ${propertyType === type
                             ? "border-[#1865F2] bg-blue-50/70 text-[#1865F2] shadow-2xs font-bold"
                             : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                        }`}
+                          }`}
                       >
                         {type}
                       </button>
@@ -2353,11 +2498,10 @@ export const PortalPostProperty = ({
                         key={cat}
                         type="button"
                         onClick={() => setPropertyCategory(cat)}
-                        className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border cursor-pointer ${
-                          propertyCategory === cat
+                        className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border cursor-pointer ${propertyCategory === cat
                             ? "border-[#1865F2] bg-blue-50/70 text-[#1865F2] shadow-2xs font-bold"
                             : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                        }`}
+                          }`}
                       >
                         {cat}
                       </button>
@@ -2411,17 +2555,17 @@ export const PortalPostProperty = ({
                       <div
                         key={sub.id}
                         onClick={() => setSelectedSubtype(sub.label)}
-                        className={`rounded-xl border overflow-hidden transition-all cursor-pointer group bg-white shadow-2xs ${
-                          isSelected
+                        className={`rounded-xl border overflow-hidden transition-all cursor-pointer group bg-white shadow-2xs ${isSelected
                             ? "border-[#1865F2] ring-2 ring-blue-100"
                             : "border-slate-200 hover:border-slate-300"
-                        }`}
+                          }`}
                       >
                         <div className="relative h-18 sm:h-20 w-full overflow-hidden bg-slate-100">
                           <Image
                             src={sub.img}
                             alt={sub.label}
                             fill
+                            sizes="(max-width: 640px) 50vw, 180px"
                             className="object-cover group-hover:scale-105 transition-transform duration-300"
                             onError={(e) => {
                               (e.target as any).src = "/images/properties/villa-popular-figma.jpg";
@@ -2430,9 +2574,8 @@ export const PortalPostProperty = ({
                         </div>
                         <div className="p-2 text-center">
                           <span
-                            className={`block text-[11px] truncate leading-tight ${
-                              isSelected ? "font-bold text-[#1865F2]" : "font-medium text-slate-700"
-                            }`}
+                            className={`block text-[11px] truncate leading-tight ${isSelected ? "font-bold text-[#1865F2]" : "font-medium text-slate-700"
+                              }`}
                           >
                             {sub.label}
                           </span>
@@ -2495,11 +2638,10 @@ export const PortalPostProperty = ({
                     key={loc}
                     type="button"
                     onClick={() => setLocationSearch(loc)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 cursor-pointer ${
-                      locationSearch.includes(loc)
+                    className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 cursor-pointer ${locationSearch.includes(loc)
                         ? "bg-[#1865F2] text-white border-[#1865F2]"
                         : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                    }`}
+                      }`}
                   >
                     {loc}
                   </button>
@@ -2514,6 +2656,7 @@ export const PortalPostProperty = ({
                     src="/temp_check_img2.jpg"
                     alt="Map View"
                     fill
+                    sizes="(max-width: 1024px) 100vw, 60vw"
                     className="object-cover"
                     onError={(e) => {
                       (e.target as any).src = "/banner/price_trends.png";
@@ -2535,18 +2678,16 @@ export const PortalPostProperty = ({
                     <button
                       type="button"
                       onClick={() => setMapMode("map")}
-                      className={`px-3 py-1 rounded-lg transition-colors ${
-                        mapMode === "map" ? "bg-[#1865F2] text-white" : "text-slate-600"
-                      }`}
+                      className={`px-3 py-1 rounded-lg transition-colors ${mapMode === "map" ? "bg-[#1865F2] text-white" : "text-slate-600"
+                        }`}
                     >
                       Map View
                     </button>
                     <button
                       type="button"
                       onClick={() => setMapMode("satellite")}
-                      className={`px-3 py-1 rounded-lg transition-colors ${
-                        mapMode === "satellite" ? "bg-[#1865F2] text-white" : "text-slate-600"
-                      }`}
+                      className={`px-3 py-1 rounded-lg transition-colors ${mapMode === "satellite" ? "bg-[#1865F2] text-white" : "text-slate-600"
+                        }`}
                     >
                       Satellite View
                     </button>
@@ -2665,11 +2806,10 @@ export const PortalPostProperty = ({
                         key={val}
                         type="button"
                         onClick={() => setBhk(val)}
-                        className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors ${
-                          bhk === val
+                        className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors ${bhk === val
                             ? "bg-[#1865F2] text-white border-[#1865F2]"
                             : "bg-white text-slate-600 border-slate-200"
-                        }`}
+                          }`}
                       >
                         {val}
                       </button>
@@ -2730,11 +2870,10 @@ export const PortalPostProperty = ({
                         key={st}
                         type="button"
                         onClick={() => setConstructionStatus(st)}
-                        className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors whitespace-nowrap ${
-                          constructionStatus === st
+                        className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors whitespace-nowrap ${constructionStatus === st
                             ? "bg-[#1865F2] text-white border-[#1865F2]"
                             : "bg-white text-slate-600 border-slate-200"
-                        }`}
+                          }`}
                       >
                         {st}
                       </button>
@@ -2774,11 +2913,10 @@ export const PortalPostProperty = ({
                           key={f}
                           type="button"
                           onClick={() => setFurnishType(f)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                            furnishType === f
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${furnishType === f
                               ? "bg-[#1865F2] text-white border-[#1865F2]"
                               : "bg-white text-slate-600 border-slate-200"
-                          }`}
+                            }`}
                         >
                           {f}
                         </button>
@@ -2939,7 +3077,7 @@ export const PortalPostProperty = ({
             <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-2xs space-y-6">
               <div>
                 <h4 className="text-[16px] font-bold text-[#0B132B]">
-                  4. Price &amp; Availability
+                  4. Price & Availability
                 </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Set the right price for your property. Provide accurate pricing details to attract genuine buyers or tenants.
@@ -3155,11 +3293,10 @@ export const PortalPostProperty = ({
                         prev.map((a, i) => (i === idx ? { ...a, selected: !a.selected } : a))
                       );
                     }}
-                    className={`p-3 rounded-xl border flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer ${
-                      item.selected
+                    className={`p-3 rounded-xl border flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer ${item.selected
                         ? "border-[#1865F2] bg-blue-50/60 shadow-2xs"
                         : "border-slate-200 bg-white hover:border-slate-300"
-                    }`}
+                      }`}
                   >
                     <div className="w-8 h-8 rounded-lg flex items-center justify-center">
                       <Image
@@ -3246,11 +3383,10 @@ export const PortalPostProperty = ({
                             </div>
                           </div>
                           <div
-                            className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
-                              isChecked
+                            className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${isChecked
                                 ? "bg-[#1865F2] border-[#1865F2] text-white"
                                 : "border-slate-300 bg-white"
-                            }`}
+                              }`}
                           >
                             {isChecked && <Check size={14} />}
                           </div>
@@ -3310,11 +3446,10 @@ export const PortalPostProperty = ({
                     key={m}
                     type="button"
                     onClick={() => setActiveMediaFilter(m)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-                      activeMediaFilter === m
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${activeMediaFilter === m
                         ? "bg-[#1865F2] text-white border-[#1865F2]"
                         : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                    }`}
+                      }`}
                   >
                     {m}
                   </button>
@@ -3346,13 +3481,12 @@ export const PortalPostProperty = ({
                       <div
                         key={p.id}
                         onClick={() => setSelectedPhotoId(p.id)}
-                        className={`relative rounded-xl overflow-hidden border bg-slate-100 min-h-[120px] group transition-all cursor-pointer ${
-                          isSelected
+                        className={`relative rounded-xl overflow-hidden border bg-slate-100 min-h-[120px] group transition-all cursor-pointer ${isSelected
                             ? "border-[#1865F2] ring-2 ring-[#1865F2] shadow-sm"
                             : "border-slate-200 hover:border-slate-300"
-                        }`}
+                          }`}
                       >
-                        <Image src={p.img} alt={p.tag} fill className="object-cover" />
+                        <Image src={p.img} alt={p.tag} fill sizes="(max-width: 640px) 50vw, 180px" className="object-cover" />
                         <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[9px] font-bold">
                           {idx === 0 ? "Cover" : `0${idx + 1}`}
                         </span>
@@ -3437,9 +3571,8 @@ export const PortalPostProperty = ({
                   <div className="grid grid-cols-2 gap-3">
                     <div
                       onClick={() => videoInputRef.current?.click()}
-                      className={`rounded-xl border-2 border-dashed border-blue-200 p-4 flex flex-col items-center justify-center text-center bg-blue-50/40 hover:bg-blue-50/70 transition-colors cursor-pointer min-h-[130px] ${
-                        can("video.upload") ? "" : "hidden"
-                      }`}
+                      className={`rounded-xl border-2 border-dashed border-blue-200 p-4 flex flex-col items-center justify-center text-center bg-blue-50/40 hover:bg-blue-50/70 transition-colors cursor-pointer min-h-[130px] ${can("video.upload") ? "" : "hidden"
+                        }`}
                     >
                       <Video size={22} className="text-[#1865F2] mb-1.5" />
                       <span className="text-[11px] font-bold text-[#1865F2]">Update Video</span>
@@ -3612,6 +3745,7 @@ export const PortalPostProperty = ({
               src="/icon/status/submit.svg"
               alt="Property Submitted Successfully"
               fill
+              sizes="340px"
               unoptimized
               className="object-contain"
               priority
@@ -3638,13 +3772,12 @@ export const PortalPostProperty = ({
             ].map((step, idx) => (
               <div key={step.label} className="flex flex-col items-center relative z-10">
                 <div
-                  className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs transition-colors ${
-                    step.status === "done"
+                  className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs transition-colors ${step.status === "done"
                       ? "bg-[#00A859] text-white shadow-xs"
                       : step.status === "active"
-                      ? "bg-[#1865F2] text-white shadow-xs"
-                      : "bg-slate-200 text-slate-400"
-                  }`}
+                        ? "bg-[#1865F2] text-white shadow-xs"
+                        : "bg-slate-200 text-slate-400"
+                    }`}
                 >
                   <Check size={16} strokeWidth={3} />
                 </div>
@@ -3684,6 +3817,10 @@ export const PortalPostProperty = ({
               onClick={() => {
                 setIsSubmitted(false);
                 setCurrentStep(1);
+                setActiveDraftId(null);
+                if (isEditMode || draftParam) {
+                  router.replace(pathname);
+                }
               }}
               className="px-8 py-3 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-sm cursor-pointer active:scale-98"
             >
@@ -3699,7 +3836,8 @@ export const PortalPostProperty = ({
           <button
             type="button"
             onClick={handlePrev}
-            className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5"
+            disabled={isSubmitting}
+            className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
           >
             <ArrowLeft size={14} />
             <span>Back</span>
@@ -3710,7 +3848,8 @@ export const PortalPostProperty = ({
               <button
                 type="button"
                 onClick={handleSaveDraft}
-                className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                disabled={isSubmitting}
+                className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs disabled:opacity-50"
               >
                 <FileText size={14} className="text-slate-400" />
                 <span>Save as Draft</span>
@@ -3718,13 +3857,22 @@ export const PortalPostProperty = ({
             </Can>
 
             {currentStep === 7 ? (
-              <Can anyOf={["property.publish", "property.create"]}>
+              <Can anyOf={["property.publish", "property.create", "property.update"]}>
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="px-7 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-98"
+                  disabled={isSubmitting}
+                  className="px-7 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <span>Publish Listing</span>
+                  <span>
+                    {isSubmitting
+                      ? isEditMode
+                        ? "Updating..."
+                        : "Publishing..."
+                      : isEditMode
+                        ? "Update Listing"
+                        : "Publish Listing"}
+                  </span>
                   <ArrowRight size={14} />
                 </button>
               </Can>

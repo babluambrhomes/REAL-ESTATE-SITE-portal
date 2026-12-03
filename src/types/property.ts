@@ -51,3 +51,92 @@ export interface MapComponentProps {
   properties?: Property[];
   navPosition?: "top-right" | "bottom-right" | "bottom-left" | "top-left";
 }
+
+export interface CreatePropertyVariantInput {
+  variantName: string;
+  bedrooms: number;
+  bathrooms: number;
+  price: number;
+  pricePerSqft: number;
+  totalArea: number;
+  totalAreaUnit: "SQ_FT";
+  furnishingStatus: "FURNISHED" | "SEMI_FURNISHED" | "UNFURNISHED";
+  availabilityStatus: "AVAILABLE";
+}
+
+export interface CreatePropertyInput {
+  title: string;
+  description: string;
+  transactionType: "SALE" | "RENT";
+  propertyType: string;
+  propertyStatus: "READY_TO_MOVE" | "UNDER_CONSTRUCTION";
+  city: string;
+  state: string;
+  pincode: string;
+  addressLine: string;
+  variants: CreatePropertyVariantInput[];
+}
+
+export interface PortalPropertyRecord {
+  id: string;
+  title: string;
+  description?: string;
+  transactionType?: "SALE" | "RENT";
+  propertyType?: string;
+  propertyStatus?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  addressLine?: string;
+  featuredImage?: string;
+  minPrice?: number | string;
+  viewsCount?: number;
+  likesCount?: number;
+  variant?: Partial<CreatePropertyVariantInput>;
+  variants?: Array<Partial<CreatePropertyVariantInput>>;
+}
+
+export interface PropertyDraft {
+  draftId?: string;
+  id?: string;
+  sellerRole?: "Owner" | "Agent/Broker" | "Builder/Developer";
+  agencyName?: string;
+  reraNumber?: string;
+  propertyType?: "Residential" | "Commercial" | "Plot/Land";
+  propertyCategory?: "Sell" | "Rent" | "PG/Co-Living";
+  monthlyRent?: string;
+  securityDeposit?: string;
+  preferredTenant?: string;
+  availableFrom?: string;
+  societyName?: string;
+  selectedSubtype?: string;
+  locationSearch?: string;
+  selectedCity?: string;
+  selectedLocality?: string;
+  towerBlock?: string;
+  pinCode?: string;
+  fullAddress?: string;
+  bhk?: string;
+  builtUpArea?: string;
+  floorNumber?: string;
+  totalFloor?: string;
+  constructionStatus?: string;
+  aboutDescription?: string;
+  furnishType?: string;
+  facing?: string;
+  inclusions?: Record<string, number>;
+  floorPlanCounts?: Record<string, number>;
+  salesPrice?: string;
+  pricePerSqft?: string;
+  totalPrice?: string;
+  maintenanceCharges?: string;
+  bookingAmount?: string;
+  negotiable?: string;
+  priceJustification?: string;
+  selectedAmenityIds?: string[];
+  selectedAdvantages?: string[];
+  propertyHighlights?: string[];
+  seoKeywords?: string[];
+  currentStep?: number;
+  savedAt?: string;
+}

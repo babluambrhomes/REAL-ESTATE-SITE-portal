@@ -3,17 +3,24 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import {
   ChevronRight,
   Eye,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { getScopedPortalPath } from "@/lib/auth/access-control";
+import { usePermissions } from "@/lib/auth/usePermissions";
 
 export default function PortalHealthScore() {
   const router = useRouter();
+  const pathname = usePathname();
+  const { userScope } = usePermissions();
   const [timeFilter, setTimeFilter] = useState("Last 7 days");
   const params = useParams<{ name: string }>();
+
+  const propertiesPath = getScopedPortalPath(pathname, userScope, "/property");
+  const addNewPath = getScopedPortalPath(pathname, userScope, "/property/add-new");
 
   // Extract property name with Figma default fallback
   const rawName = typeof params?.name === "string" ? decodeURIComponent(params.name) : "";
@@ -22,9 +29,15 @@ export default function PortalHealthScore() {
       ? "The terraces at max estate 361"
       : rawName;
 
+  const diagnosisPath = getScopedPortalPath(
+    pathname,
+    userScope,
+    `/property/performance-diagnosis/${encodeURIComponent(propertyName)}`
+  );
+
   const handleActionClick = (actionName: string) => {
     toast.success(`Opening ${actionName} section...`);
-    router.push("/property/add-new");
+    router.push(addNewPath);
   };
 
   return (
@@ -33,7 +46,7 @@ export default function PortalHealthScore() {
       <div className="space-y-1.5">
         <div className="flex items-center gap-1.5 text-xs text-slate-400 font-normal">
           <Link
-            href="/property"
+            href={propertiesPath}
             className="hover:text-[#1865F2] cursor-pointer transition-colors"
           >
             Properties
@@ -56,7 +69,7 @@ export default function PortalHealthScore() {
 
           <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
             <Link
-              href={`/property/performance-diagnosis/${encodeURIComponent(propertyName)}`}
+              href={diagnosisPath}
               className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#1865F2] text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
             >
               <span>Performance Diagnosis</span>
@@ -119,7 +132,7 @@ export default function PortalHealthScore() {
               type="button"
               onClick={() => {
                 toast.success("Opening listing view on portal...");
-                router.push("/property");
+                router.push(propertiesPath);
               }}
               className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-white/95 hover:bg-white text-slate-800 text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-md backdrop-blur-xs transition-colors cursor-pointer whitespace-nowrap"
             >
