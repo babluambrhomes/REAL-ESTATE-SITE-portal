@@ -1,0 +1,455 @@
+"use client";
+
+import Image from "next/image";
+import { Check, ChevronDown, Sparkles } from "lucide-react";
+import toast from "react-hot-toast";
+import {
+  BHK_OPTIONS,
+  FACING_OPTIONS,
+  FLOOR_OPTIONS,
+  FLOOR_PLAN_FIELDS,
+  FURNISH_TYPES,
+  INCLUSION_GRID_ITEMS,
+  INCLUSION_TOGGLE_ITEMS,
+  STEP3_CHECKLIST_HIGHLIGHTS,
+  TOTAL_FLOOR_OPTIONS,
+} from "../constants";
+import { generateAiDescription } from "../helpers";
+import type { PostPropertyFormState } from "../types";
+
+interface DetailsStepProps {
+  form: PostPropertyFormState;
+  onChange: <K extends keyof PostPropertyFormState>(key: K, value: PostPropertyFormState[K]) => void;
+}
+
+export function DetailsStep({ form, onChange }: DetailsStepProps) {
+  const isResidential = form.propertyType === "Residential";
+  const isPlot = form.propertyType === "Plot/Land";
+
+  const dynamicAddressLine = [
+    form.societyName,
+    form.selectedLocality,
+    form.selectedCity,
+  ]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(", ");
+
+  const updateInclusionCount = (key: string, delta: number) => {
+    const current = form.inclusions[key] ?? 0;
+    onChange("inclusions", {
+      ...form.inclusions,
+      [key]: Math.max(0, current + delta),
+    });
+  };
+
+  const toggleHighlight = (label: string) => {
+    const exists = form.propertyHighlights.includes(label);
+    onChange(
+      "propertyHighlights",
+      exists
+        ? form.propertyHighlights.filter((item) => item !== label)
+        : [...form.propertyHighlights, label]
+    );
+  };
+
+  const handleGenerateAiDescription = () => {
+    onChange("aboutDescription", generateAiDescription(form));
+    toast.success("Property description generated!");
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Configuration & Core Specs */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-4">
+        <div>
+          <h3 className="text-[17px] font-bold text-[#0B132B]">3. Property Details</h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Share the configuration, dimensions, and key highlights of your property.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          {isResidential && (
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                Configuration <span className="text-rose-500">*</span>
+              </label>
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {BHK_OPTIONS.map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => {
+                      onChange("bhk", val);
+                      const parsedBeds = parseInt(val, 10);
+                      if (!Number.isNaN(parsedBeds)) {
+                        onChange("floorPlanCounts", {
+                          ...form.floorPlanCounts,
+                          Bedrooms: parsedBeds,
+                        });
+                      }
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${
+                      form.bhk === val
+                        ? "bg-[#EAF2FF] text-[#1865F2] border-[#1865F2]"
+                        : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    {val}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+              {isPlot ? "Plot Area" : "Built-up Area"} <span className="text-rose-500">*</span>
+            </label>
+            <div className="flex items-center border border-slate-200 rounded-xl overflow-hidden h-9 shadow-2xs bg-white focus-within:border-[#1865F2]">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={form.builtUpArea}
+                onChange={(e) => onChange("builtUpArea", e.target.value.replace(/[^\d]/g, ""))}
+                placeholder="e.g. 1450"
+                className="w-full px-2.5 text-xs text-slate-800 focus:outline-none"
+              />
+              <div className="border-l border-slate-200 h-full flex items-center bg-slate-50 px-2.5 text-[11px] text-slate-600 font-medium shrink-0">
+                Sq.ft.
+              </div>
+            </div>
+          </div>
+
+          {!isPlot && (
+            <>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                  Floor Number <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={form.floorNumber}
+                    onChange={(e) => onChange("floorNumber", e.target.value)}
+                    className="w-full h-9 pl-3 pr-7 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white appearance-none cursor-pointer focus:outline-none focus:border-[#1865F2] shadow-2xs font-medium"
+                  >
+                    {FLOOR_OPTIONS.map((floor) => (
+                      <option key={floor} value={floor}>
+                        {floor}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={12}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                  Total Floors <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={form.totalFloor}
+                    onChange={(e) => onChange("totalFloor", e.target.value)}
+                    className="w-full h-9 pl-3 pr-7 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white appearance-none cursor-pointer focus:outline-none focus:border-[#1865F2] shadow-2xs font-medium"
+                  >
+                    {TOTAL_FLOOR_OPTIONS.map((total) => (
+                      <option key={total} value={total}>
+                        {total}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={12}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+              Construction Status <span className="text-rose-500">*</span>
+            </label>
+            <div className="flex items-center gap-1.5">
+              {["Ready to Move", "Under Construction"].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => onChange("constructionStatus", st)}
+                  className={`px-3 py-1.5 rounded-lg text-[10.5px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${
+                    form.constructionStatus === st
+                      ? "bg-[#EAF2FF] text-[#1865F2] border-[#1865F2]"
+                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* About Property */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[14px] font-bold text-[#0B132B]">
+            <span className="w-1 h-4 bg-[#14A0F8] rounded-xs inline-block" />
+            <span>About Property *</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleGenerateAiDescription}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EAF2FF] hover:bg-blue-100 text-[#1865F2] text-[11px] font-bold transition-colors cursor-pointer"
+          >
+            <Sparkles size={13} />
+            <span>Generate Description</span>
+          </button>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 p-4 bg-white focus-within:border-[#1865F2]">
+          {dynamicAddressLine && (
+            <div className="text-[12px] font-bold text-[#0B132B] mb-1.5">
+              Location: {dynamicAddressLine}
+            </div>
+          )}
+          <textarea
+            rows={4}
+            maxLength={500}
+            value={form.aboutDescription}
+            onChange={(e) => onChange("aboutDescription", e.target.value)}
+            placeholder="Describe key features, nearby landmarks, ventilation, fittings, and why buyers should choose this property..."
+            className="w-full text-xs text-slate-700 leading-relaxed focus:outline-none resize-none placeholder:text-slate-400"
+          />
+          <span className="block text-right text-[11px] text-slate-400 mt-1 font-medium">
+            {form.aboutDescription.length}/500
+          </span>
+        </div>
+      </div>
+
+      {/* Furnish Type, Facing & Inclusions */}
+      {!isPlot && (
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-4">
+          <div className="flex flex-wrap items-center gap-8">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                Furnish Type <span className="text-rose-500">*</span>
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {FURNISH_TYPES.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => onChange("furnishType", f)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      form.furnishType === f
+                        ? "bg-[#EAF2FF] text-[#1865F2] border-[#1865F2]"
+                        : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                Facing <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <select
+                  value={form.facing}
+                  onChange={(e) => onChange("facing", e.target.value)}
+                  className="h-8.5 pl-3 pr-7 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white appearance-none cursor-pointer focus:outline-none focus:border-[#1865F2] font-medium"
+                >
+                  {FACING_OPTIONS.map((dir) => (
+                    <option key={dir} value={dir}>
+                      {dir}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={12}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 pt-2">
+            {INCLUSION_GRID_ITEMS.map((item) => {
+              const count = form.inclusions[item.key] ?? 0;
+              return (
+                <div
+                  key={item.key}
+                  className="h-14 rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 flex items-center justify-between bg-white hover:border-slate-300 transition-colors shadow-2xs"
+                >
+                  <div className="w-8 h-8 rounded-full bg-[#EEF4FE] flex items-center justify-center shrink-0">
+                    <Image
+                      src={item.iconSrc}
+                      alt={item.label}
+                      width={20}
+                      height={20}
+                      className="object-contain"
+                    />
+                  </div>
+                  <div className="flex flex-col items-center justify-center flex-1 ml-1 min-w-0">
+                    <span className="text-[11px] font-bold text-slate-700 leading-none whitespace-nowrap mb-1">
+                      {item.label}
+                    </span>
+                    <div className="flex items-center gap-1.5 text-xs font-semibold leading-none">
+                      <button
+                        type="button"
+                        onClick={() => updateInclusionCount(item.key, -1)}
+                        className="border-0 bg-transparent outline-none px-1 text-slate-400 hover:text-slate-700 cursor-pointer text-xs font-bold leading-none select-none"
+                      >
+                        -
+                      </button>
+                      <span className="text-[#1865F2] font-bold text-xs min-w-[12px] text-center leading-none">
+                        {count}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateInclusionCount(item.key, 1)}
+                        className="border-0 bg-transparent outline-none px-1 text-slate-400 hover:text-slate-700 cursor-pointer text-xs font-bold leading-none select-none"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {INCLUSION_TOGGLE_ITEMS.map((item) => {
+              const isSelected = (form.inclusions[item.key] ?? 0) > 0;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => updateInclusionCount(item.key, isSelected ? -1 : 1)}
+                  className={`h-14 rounded-lg border px-3 py-1.5 flex items-center gap-2.5 transition-colors cursor-pointer shadow-2xs text-left ${
+                    isSelected
+                      ? "border-[#1865F2] bg-[#F2F7FF]"
+                      : "border-[#E2E8F0] bg-white hover:border-slate-300"
+                  }`}
+                >
+                  <div className="w-8 h-8 rounded-full bg-[#EEF4FE] flex items-center justify-center shrink-0">
+                    <Image
+                      src={item.iconSrc}
+                      alt={item.lines.join(" ")}
+                      width={20}
+                      height={20}
+                      className="object-contain"
+                    />
+                  </div>
+                  <div className="flex flex-col justify-center min-w-0 text-[11px] font-bold text-slate-700 leading-tight">
+                    {item.lines.map((line) => (
+                      <span key={line} className="block leading-tight">
+                        {line}
+                      </span>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Floor Plan Counts */}
+      {isResidential && (
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-4">
+          <div className="flex items-center gap-2 text-[14px] font-bold text-[#0B132B]">
+            <span className="w-1 h-4 bg-[#14A0F8] rounded-xs inline-block" />
+            <span>Floor Plan</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+            {FLOOR_PLAN_FIELDS.map((fp) => (
+              <div key={fp} className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-slate-700">
+                  {fp} <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={form.floorPlanCounts[fp] ?? 0}
+                    onChange={(e) =>
+                      onChange("floorPlanCounts", {
+                        ...form.floorPlanCounts,
+                        [fp]: parseInt(e.target.value, 10),
+                      })
+                    }
+                    className="w-full h-9 pl-3 pr-7 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white appearance-none cursor-pointer focus:outline-none focus:border-[#1865F2] shadow-2xs font-medium"
+                  >
+                    {[0, 1, 2, 3, 4, 5].map((num) => (
+                      <option key={num} value={num}>
+                        {num}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={12}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Key Highlights */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-4">
+        <div className="flex items-center gap-2 text-[14px] font-bold text-[#0B132B]">
+          <span className="w-1 h-4 bg-[#14A0F8] rounded-xs inline-block" />
+          <span>Key Highlights</span>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-1">
+          <div className="lg:col-span-7 space-y-3.5">
+            {[
+              "Prime Location With Excellent Connectivity",
+              "Well-Ventilated Home With Ample Natural Light",
+              "Modern Design With Premium Fittings",
+              "Vastu Compliant Layout",
+            ].map((item) => (
+              <div
+                key={item}
+                className="flex items-center gap-3 pb-2.5 border-b border-slate-200"
+              >
+                <Check size={16} className="text-[#1865F2] shrink-0" strokeWidth={2.5} />
+                <span className="text-xs font-semibold text-slate-700">{item}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="lg:col-span-5 grid grid-cols-2 gap-3.5 content-start">
+            {STEP3_CHECKLIST_HIGHLIGHTS.map((label) => {
+              const checked = form.propertyHighlights.includes(label);
+              return (
+                <label
+                  key={label}
+                  className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-700 select-none"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleHighlight(label)}
+                    className="w-4.5 h-4.5 rounded border-slate-300 text-[#1865F2] focus:ring-0 cursor-pointer"
+                  />
+                  <span>{label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -74,6 +74,9 @@ const workspaceSlice = createSlice({
       state.hydrated = true;
       persist(state);
     },
+    markWorkspacesHydrated(state) {
+      state.hydrated = true;
+    },
     setSelectedWorkspace(state, action) {
       state.selectedWorkspaceId = action.payload;
       persist(state);
@@ -87,5 +90,10 @@ const workspaceSlice = createSlice({
   },
 });
 
-export const { hydrateWorkspaces, setSelectedWorkspace, resetWorkspace } = workspaceSlice.actions;
+export const {
+  hydrateWorkspaces,
+  markWorkspacesHydrated,
+  setSelectedWorkspace,
+  resetWorkspace,
+} = workspaceSlice.actions;
 export default workspaceSlice.reducer;

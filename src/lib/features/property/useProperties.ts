@@ -70,6 +70,12 @@ export function usePropertyMutations() {
     onSuccess: invalidatePropertyQueries,
   });
 
+  const updatePropertyStatus = useMutation({
+    mutationFn: ({ id, propertyStatus }: { id: string; propertyStatus: string }) =>
+      propertyApi.updatePropertyStatus(id, propertyStatus),
+    onSuccess: invalidatePropertyQueries,
+  });
+
   const uploadImages = useMutation({
     mutationFn: ({ propertyId, formData }: { propertyId: string; formData: FormData }) =>
       propertyApi.uploadPropertyImages(propertyId, formData),
@@ -84,6 +90,7 @@ export function usePropertyMutations() {
   return {
     createProperty,
     updateProperty,
+    updatePropertyStatus,
     uploadImages,
     deleteProperty,
   };

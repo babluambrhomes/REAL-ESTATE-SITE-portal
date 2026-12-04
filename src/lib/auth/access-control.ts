@@ -43,6 +43,62 @@ export function getScopeHomePath(scope: UserScope | null): string {
   }
 }
 
+export function getSectionHomeFromPath(pathname: string): string | null {
+  if (matchPrefix(pathname, "/organization") || matchPrefix(pathname, "/orgination")) {
+    return "/organization";
+  }
+  if (matchPrefix(pathname, "/seller")) {
+    return "/seller";
+  }
+  if (matchPrefix(pathname, "/operations") || matchPrefix(pathname, "/operation")) {
+    return "/operations";
+  }
+  return null;
+}
+
+const LAST_ALLOWED_PATH_KEY = "portal_last_allowed_path";
+const LAST_HOME_PATH_KEY = "portal_last_home_path";
+
+export function saveLastAllowedPortalPath(fullPath: string, homePath: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(LAST_ALLOWED_PATH_KEY, fullPath);
+    if (homePath && homePath !== "/unauthorized") {
+      window.sessionStorage.setItem(LAST_HOME_PATH_KEY, homePath);
+    }
+  } catch {
+    return;
+  }
+}
+
+export function getLastAllowedPortalPath(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(LAST_ALLOWED_PATH_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getLastPortalHomePath(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(LAST_HOME_PATH_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function clearPortalNavigationHistory(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(LAST_ALLOWED_PATH_KEY);
+    window.sessionStorage.removeItem(LAST_HOME_PATH_KEY);
+  } catch {
+    return;
+  }
+}
+
 export function getScopedPortalPath(
   pathname: string,
   scope: UserScope | null,

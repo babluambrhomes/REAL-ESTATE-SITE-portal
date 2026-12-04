@@ -3,7 +3,11 @@
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { updateUser, logout } from "@/store/slice/authSlice";
-import { hydrateWorkspaces, resetWorkspace } from "@/store/slice/workspaceSlice";
+import {
+  hydrateWorkspaces,
+  markWorkspacesHydrated,
+  resetWorkspace,
+} from "@/store/slice/workspaceSlice";
 import { userApi } from "@/lib/features/user/userApi";
 import { authApi } from "@/lib/features/auth/authApi";
 
@@ -40,8 +44,14 @@ export const AuthInitializer = () => {
           dispatch(hydrateWorkspaces({ workspaces: res.data.workspaces }));
         }
       })
-      .catch(() => {
-        dispatch(hydrateWorkspaces({ workspaces: [] }));
+      .catch((err) => {
+        if (!isMounted) return;
+        if (err?.response?.status === 401) {
+          dispatch(logout());
+          dispatch(resetWorkspace());
+          return;
+        }
+        dispatch(markWorkspacesHydrated());
       });
 
     return () => {

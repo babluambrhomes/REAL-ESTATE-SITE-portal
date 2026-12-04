@@ -92,8 +92,14 @@ export interface PortalPropertyRecord {
   minPrice?: number | string;
   viewsCount?: number;
   likesCount?: number;
-  variant?: Partial<CreatePropertyVariantInput>;
-  variants?: Array<Partial<CreatePropertyVariantInput>>;
+  variant?: Partial<CreatePropertyVariantInput> & {
+    images?: Array<{ url?: string; isFeatured?: boolean }>;
+  };
+  variants?: Array<
+    Partial<CreatePropertyVariantInput> & {
+      images?: Array<{ url?: string; isFeatured?: boolean }>;
+    }
+  >;
 }
 
 export interface PropertyDraft {
@@ -112,6 +118,7 @@ export interface PropertyDraft {
   selectedSubtype?: string;
   locationSearch?: string;
   selectedCity?: string;
+  selectedState?: string;
   selectedLocality?: string;
   towerBlock?: string;
   pinCode?: string;
@@ -130,11 +137,15 @@ export interface PropertyDraft {
   pricePerSqft?: string;
   totalPrice?: string;
   maintenanceCharges?: string;
+  maintenancePeriod?: "Per month" | "Per year";
   bookingAmount?: string;
+  otherCharges?: string;
   negotiable?: string;
   priceJustification?: string;
   selectedAmenityIds?: string[];
+  locationAdvantageDistances?: Record<string, string>;
   selectedAdvantages?: string[];
+  marketOutlook?: Record<string, string>;
   propertyHighlights?: string[];
   seoKeywords?: string[];
   currentStep?: number;

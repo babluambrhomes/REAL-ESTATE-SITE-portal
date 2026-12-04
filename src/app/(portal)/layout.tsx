@@ -7,6 +7,11 @@ import { PortalHeader } from "@/components/layout/PortalHeader";
 import { useAppSelector } from "@/store/hooks";
 import { PageLoader } from "@/components/ui/PageLoader";
 import { usePermissions } from "@/lib/auth/usePermissions";
+import {
+  getScopeHomePath,
+  getSectionHomeFromPath,
+  saveLastAllowedPortalPath,
+} from "@/lib/auth/access-control";
 
 export default function PortalLayout({
   children,
@@ -18,7 +23,7 @@ export default function PortalLayout({
   const router = useRouter();
   const pathname = usePathname();
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
-  const { canPath, isReady } = usePermissions();
+  const { canPath, isReady, userScope } = usePermissions();
 
   useEffect(() => {
     setMounted(true);
@@ -30,10 +35,22 @@ export default function PortalLayout({
       router.replace("/login");
       return;
     }
-    if (isReady && !canPath(pathname)) {
+    if (!isReady) return;
+    if (!canPath(pathname)) {
       router.replace("/unauthorized");
+      return;
     }
-  }, [mounted, isAuthenticated, isReady, canPath, pathname, router]);
+    if (pathname !== "/" && pathname !== "/unauthorized") {
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      const scopeHome = getScopeHomePath(userScope);
+      const sectionHome = getSectionHomeFromPath(pathname);
+      const homePath =
+        scopeHome !== "/unauthorized"
+          ? scopeHome
+          : sectionHome ?? "/";
+      saveLastAllowedPortalPath(`${pathname}${search}`, homePath);
+    }
+  }, [mounted, isAuthenticated, isReady, canPath, pathname, router, userScope]);
 
   if (!mounted || !isReady) {
     return (

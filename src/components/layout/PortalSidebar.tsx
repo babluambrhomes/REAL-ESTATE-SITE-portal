@@ -10,6 +10,7 @@ import { ChevronDown, ChevronRight, Users } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { clearAuth } from "@/store/slice/authSlice";
 import { resetWorkspace } from "@/store/slice/workspaceSlice";
+import { clearPortalNavigationHistory } from "@/lib/auth/access-control";
 import { usePermissions } from "@/lib/auth/usePermissions";
 
 // =====================================================
@@ -417,6 +418,7 @@ export const PortalSidebar = ({
   // ---------------------------------------------------
 
   const handleLogout = () => {
+    clearPortalNavigationHistory();
     dispatch(clearAuth());
     dispatch(resetWorkspace());
     router.push("/login");

@@ -53,6 +53,13 @@ export const propertyApi = {
       .put<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/${id}`, data)
       .then((res) => res.data),
 
+  updatePropertyStatus: (id: string, propertyStatus: string) =>
+    apiClient
+      .patch<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/${id}/status`, {
+        propertyStatus,
+      })
+      .then((res) => res.data),
+
   deleteProperty: (id: string) =>
     apiClient
       .delete<PropertyMutationResponse<unknown>>(`/properties/${id}`)
