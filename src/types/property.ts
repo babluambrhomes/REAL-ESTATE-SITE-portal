@@ -33,8 +33,8 @@ export interface Property {
   layout?: "vertical" | "horizontal" | "mapcard";
   category?: string;
   index?: number;
-  seller?: any;
-  variants?: any[];
+  seller?: Record<string, unknown>;
+  variants?: Array<Record<string, unknown>>;
   reraNumber?: string;
   amenities?: string[];
   videoUrl?: string;

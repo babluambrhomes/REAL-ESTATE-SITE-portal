@@ -1,6 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { getScopedPortalPath } from "@/lib/auth/access-control";
+import { usePermissions } from "@/lib/auth/usePermissions";
 import {
   AlertCircle,
   ArrowRight,
@@ -59,6 +61,9 @@ export function DashboardVerificationCard({
   onRetry,
 }: DashboardVerificationCardProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const { userScope } = usePermissions();
+  const accountPath = getScopedPortalPath(pathname, userScope, "/account");
 
   if (isError && !data) {
     return (
@@ -226,7 +231,7 @@ export function DashboardVerificationCard({
           </p>
           <button
             type="button"
-            onClick={() => router.push("/account")}
+            onClick={() => router.push(accountPath)}
             className="inline-flex items-center gap-1 text-xs font-bold text-[#1865F2] hover:underline cursor-pointer"
           >
             Complete Now

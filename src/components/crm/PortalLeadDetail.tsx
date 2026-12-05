@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useParams } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import {
   Phone,
   MessageSquare,
-  MoreVertical,
   Pencil,
   ChevronRight,
   Building,
@@ -14,10 +15,11 @@ import {
   CheckCircle,
   Calendar,
   Clock,
-  UserCheck,
   Plus,
   RefreshCw,
   Share2,
+  Mail,
+  Loader2,
 } from "lucide-react";
 import {
   LeadsPriorityModal,
@@ -26,28 +28,151 @@ import {
   BulkAssignLeadsModal,
 } from "@/components/shared/PortalModals";
 import toast from "react-hot-toast";
+import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
 import { propertyApi } from "@/lib/features/property/propertyApi";
+import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
 import { usePermissions } from "@/lib/auth/usePermissions";
 
 interface PortalLeadDetailProps {
+  leadId?: string;
   onBack?: () => void;
   onScheduleVisit?: () => void;
   onAddNote?: () => void;
   onChangePriority?: () => void;
 }
 
+const STATUS_LABEL_MAP: Record<string, string> = {
+  NEW: "New",
+  CONTACTED: "Contacted",
+  SITE_VISIT: "Site Visit",
+  CONVERTED: "Converted",
+  NOT_RESPOND: "Not Responding",
+  CANCELLED: "Cancelled",
+};
+
 export const PortalLeadDetail = ({
+  leadId: propLeadId,
   onBack,
   onScheduleVisit,
   onAddNote,
   onChangePriority,
 }: PortalLeadDetailProps) => {
   const { can } = usePermissions();
+  const params = useParams<{ leadId?: string }>();
+  const resolvedLeadId = propLeadId || params?.leadId;
+  const queryClient = useQueryClient();
+
   const [internalNoteModalOpen, setInternalNoteModalOpen] = useState(false);
   const [internalVisitModalOpen, setInternalVisitModalOpen] = useState(false);
   const [internalPriorityModalOpen, setInternalPriorityModalOpen] = useState(false);
   const [internalReassignModalOpen, setInternalReassignModalOpen] = useState(false);
-  const [leadPriority, setLeadPriority] = useState("Hot");
+  const [overridePriority, setOverridePriority] = useState<string | null>(null);
+
+  const {
+    data: enquiry,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["crm-enquiry-detail", resolvedLeadId],
+    enabled: Boolean(resolvedLeadId),
+    queryFn: async () => {
+      const res = await crmApi.getEnquiries({ limit: 100 });
+      const payload = res?.data;
+      const list: ApiEnquiry[] = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.data)
+        ? payload.data
+        : [];
+      return list.find((item) => item.id === resolvedLeadId) ?? null;
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-500 font-jakarta">
+        <Loader2 className="animate-spin text-[#1865F2]" size={26} />
+        <p className="text-xs font-medium">Loading lead details...</p>
+      </div>
+    );
+  }
+
+  if (isError || !enquiry) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-3 font-jakarta">
+        <h3 className="text-base font-bold text-[#0B132B]">
+          {isError ? "Could not load lead details" : "Lead not found"}
+        </h3>
+        <p className="text-xs text-slate-500">
+          {isError
+            ? "Please check your connection and try again."
+            : "This enquiry may have been deleted or is outside your current list."}
+        </p>
+        <div className="flex items-center justify-center gap-3 pt-2">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Back to Leads
+            </button>
+          )}
+          {isError && (
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="px-4 py-2 rounded-xl bg-[#1865F2] text-white text-xs font-bold hover:bg-blue-700 cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const leadName = enquiry.name || "Unnamed Lead";
+  const leadPhone = enquiry.phone || "Not provided";
+  const leadEmail = enquiry.email || "Not provided";
+  const sanitizedPhone = enquiry.phone ? enquiry.phone.replace(/[^\d+]/g, "") : "";
+  const waDigits = sanitizedPhone.replace(/^\+/, "");
+  const commentText = enquiry.comment || "";
+  const priorityMatch = /Priority:\s*(Hot|Warm|Cold|Medium)/i.exec(commentText);
+  const derivedPriority = priorityMatch
+    ? priorityMatch[1][0].toUpperCase() + priorityMatch[1].slice(1).toLowerCase()
+    : commentText.toLowerCase().includes("hot")
+    ? "Hot"
+    : "Warm";
+  const leadPriority = overridePriority ?? derivedPriority;
+
+  const initials = leadName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "L";
+
+  const createdOn = enquiry.createdAt
+    ? new Date(enquiry.createdAt).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "—";
+
+  const leadStatus = STATUS_LABEL_MAP[enquiry.status] || enquiry.status || "New";
+  const propertyTitle = enquiry.property?.title || "Property Enquiry";
+  const propertyType = enquiry.property?.propertyType || "Property";
+  const propertyCity = enquiry.property?.city || "Not specified";
+  const numericBudget =
+    enquiry.property?.minPrice !== undefined && enquiry.property?.minPrice !== null
+      ? Number(enquiry.property.minPrice)
+      : NaN;
+  const propertyBudget = !Number.isNaN(numericBudget)
+    ? formatPriceInr(numericBudget)
+    : "Not specified";
+
   return (
     <div className="space-y-6 font-jakarta pb-12">
       {/* 1. Breadcrumbs */}
@@ -61,7 +186,7 @@ export const PortalLeadDetail = ({
         </button>
         <ChevronRight size={13} />
         <span className="text-slate-700 font-semibold truncate">
-          Arti Sharma
+          {leadName}
         </span>
       </div>
 
@@ -70,22 +195,14 @@ export const PortalLeadDetail = ({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* Avatar & Identity */}
           <div className="flex items-center gap-4">
-            <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-md shrink-0 bg-slate-100">
-              <Image
-                src="/customers/arti_sharma.png"
-                alt="Arti Sharma"
-                fill
-                className="object-cover"
-                onError={(e) => {
-                  (e.target as any).src = "/customers/customer_woman_suit.jpg";
-                }}
-              />
+            <div className="w-16 h-16 rounded-full border-2 border-white shadow-md shrink-0 bg-[#EAF2FF] text-[#1865F2] flex items-center justify-center text-lg font-extrabold">
+              {initials}
             </div>
 
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-bold text-[#0B132B]">
-                  Arti Sharma
+                  {leadName}
                 </h3>
                 <button
                   type="button"
@@ -94,26 +211,20 @@ export const PortalLeadDetail = ({
                     can("lead.update") ? "" : "hidden"
                   }`}
                 >
-                  <span>🔥</span>
+                  <span>{leadPriority === "Cold" ? "❄" : "🔥"}</span>
                   <span>{leadPriority}</span>
-                </button>
-                <button
-                  type="button"
-                  className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                >
-                  <Pencil size={13} />
                 </button>
               </div>
 
-              <div className="flex items-center gap-4 text-xs text-slate-500 mt-1">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1">
                 <span className="flex items-center gap-1">
                   <Phone size={12} className="text-slate-400" />
-                  +91 6424452322
+                  {leadPhone}
                 </span>
                 <span className="text-slate-300">•</span>
                 <span className="flex items-center gap-1">
-                  <MapPin size={12} className="text-slate-400" />
-                  +91 6424452322
+                  <Mail size={12} className="text-slate-400" />
+                  {leadEmail}
                 </span>
               </div>
             </div>
@@ -121,59 +232,64 @@ export const PortalLeadDetail = ({
 
           {/* Action Buttons */}
           <div className="flex items-center gap-2.5 self-start md:self-auto">
-            <a
-              href="tel:+916424452322"
-              className="px-4 py-2 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors"
-            >
-              <Phone size={13} />
-              <span>Call</span>
-            </a>
+            {sanitizedPhone ? (
+              <a
+                href={`tel:${sanitizedPhone}`}
+                className="px-4 py-2 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors"
+              >
+                <Phone size={13} />
+                <span>Call</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="px-4 py-2 rounded-xl bg-slate-200 text-slate-400 font-bold text-xs flex items-center gap-1.5 cursor-not-allowed"
+              >
+                <Phone size={13} />
+                <span>Call</span>
+              </button>
+            )}
 
-            <a
-              href="https://wa.me/916424452322"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors"
-            >
-              <MessageSquare size={13} />
-              <span>Whatsapp</span>
-            </a>
-
-            <button
-              type="button"
-              className="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <MoreVertical size={16} />
-            </button>
+            {waDigits ? (
+              <a
+                href={`https://wa.me/${waDigits}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors"
+              >
+                <MessageSquare size={13} />
+                <span>Whatsapp</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="px-4 py-2 rounded-xl bg-slate-200 text-slate-400 font-bold text-xs flex items-center gap-1.5 cursor-not-allowed"
+              >
+                <MessageSquare size={13} />
+                <span>Whatsapp</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Lead Source, Created On, Assigned To Row */}
+        {/* Lead Source, Created On, Lead Status Row */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-xs">
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
             <span className="text-[10px] text-slate-400 block font-medium">Lead Source</span>
-            <span className="font-bold text-slate-800">website</span>
+            <span className="font-bold text-slate-800">Website Enquiry</span>
           </div>
 
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
             <span className="text-[10px] text-slate-400 block font-medium">Created On</span>
-            <span className="font-bold text-slate-800">15 Oct 2026</span>
+            <span className="font-bold text-slate-800">{createdOn}</span>
           </div>
 
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-slate-400 block font-medium">Assigned To</span>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <div className="relative w-5 h-5 rounded-full overflow-hidden shrink-0 bg-slate-200 border border-slate-300">
-                  <Image
-                    src="/customers/arti_sharma.png"
-                    alt="Arti Sharma"
-                    fill
-                    className="object-cover"
-                  />
-                </div>
-                <span className="font-bold text-slate-800">Arti Sharma</span>
-              </div>
+              <span className="text-[10px] text-slate-400 block font-medium">Lead Status</span>
+              <span className="font-bold text-slate-800 mt-0.5 block">{leadStatus}</span>
             </div>
             <button
               type="button"
@@ -208,7 +324,7 @@ export const PortalLeadDetail = ({
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block font-medium">Property Type</span>
-                    <span className="font-bold text-slate-800 text-xs">3 BHK Apartment</span>
+                    <span className="font-bold text-slate-800 text-xs">{propertyType}</span>
                   </div>
                 </div>
 
@@ -219,7 +335,7 @@ export const PortalLeadDetail = ({
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block font-medium">Budget</span>
-                    <span className="font-bold text-slate-800 text-xs">₹1.2 - 1.5 Cr</span>
+                    <span className="font-bold text-slate-800 text-xs">{propertyBudget}</span>
                   </div>
                 </div>
 
@@ -229,131 +345,87 @@ export const PortalLeadDetail = ({
                     <MapPin size={16} />
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block font-medium">Preferred Location</span>
-                    <span className="font-bold text-slate-800 text-xs">Noida sector 124</span>
+                    <span className="text-[10px] text-slate-400 block font-medium">Location</span>
+                    <span className="font-bold text-slate-800 text-xs">{propertyCity}</span>
                   </div>
                 </div>
 
-                {/* Property Status */}
+                {/* Lead Status */}
                 <div className="p-3 rounded-xl bg-slate-50/70 border border-slate-100 flex items-center gap-3">
                   <div className="w-8 h-8 rounded-lg bg-[#FFF7ED] flex items-center justify-center text-[#EA580C] shrink-0">
                     <CheckCircle size={16} />
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block font-medium">Property Status</span>
-                    <span className="font-bold text-slate-800 text-xs">Ready to move</span>
+                    <span className="text-[10px] text-slate-400 block font-medium">Enquiry Status</span>
+                    <span className="font-bold text-slate-800 text-xs">{leadStatus}</span>
                   </div>
                 </div>
               </div>
 
-              {/* Right: Requirement details (Ruled Lines Box) */}
+              {/* Right: Requirement details */}
               <div className="md:col-span-5 flex flex-col justify-between">
                 <span className="block text-[11px] font-bold text-slate-700 mb-1.5">Requirement details</span>
-                <div className="flex-1 min-h-[90px] rounded-xl border border-slate-200/90 bg-white p-3.5 text-xs text-slate-700 leading-relaxed shadow-2xs relative flex flex-col justify-around">
-                  <div className="border-b border-slate-100 pb-1">
-                    <span className="text-[11px] text-slate-600">Looking for east facing 3BHK flat on 2nd to 5th floor.</span>
-                  </div>
-                  <div className="border-b border-slate-100 py-1">
-                    <span className="text-[11px] text-slate-600">Park view and modular kitchen required.</span>
-                  </div>
-                  <div className="pt-1">
-                    <span className="text-[11px] text-slate-400 italic">Ready for immediate booking.</span>
-                  </div>
+                <div className="flex-1 min-h-[90px] rounded-xl border border-slate-200/90 bg-white p-3.5 text-xs text-slate-700 leading-relaxed shadow-2xs">
+                  {enquiry.message ? (
+                    <p className="text-[11.5px] text-slate-600 whitespace-pre-wrap">{enquiry.message}</p>
+                  ) : (
+                    <p className="text-[11px] text-slate-400 italic">No requirement message provided by lead.</p>
+                  )}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Interested Properties (3) */}
+          {/* Interested Properties */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-[#0B132B]">
-                Interested Properties (3)
+                Interested Property {enquiry.property ? "(1)" : "(0)"}
               </h4>
-              <button
-                type="button"
-                className="text-xs font-bold text-[#1865F2] hover:underline cursor-pointer"
-              >
-                View all
-              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
-                {
-                  id: "1",
-                  title: "NBCC Aspire Silicon City",
-                  loc: "Sector 76, Noida",
-                  type: "2,3 & 4 BHK Apartments",
-                  price: "₹1.25* Cr",
-                  oldPrice: "₹1.58 Cr",
-                  off: "Up to 33L off",
-                  tag: "Viewed",
-                  tagBg: "bg-blue-50 text-[#1865F2] border-blue-200",
-                },
-                {
-                  id: "2",
-                  title: "NBCC Aspire Silicon City",
-                  loc: "Sector 76, Noida",
-                  type: "2,3 & 4 BHK Apartments",
-                  price: "₹1.25* Cr",
-                  oldPrice: "₹1.58 Cr",
-                  off: "Up to 33L off",
-                  tag: "Liked",
-                  tagBg: "bg-blue-50 text-[#1865F2] border-blue-200",
-                },
-              ].map((prop) => (
-                <div
-                  key={prop.id}
-                  className="rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-2xs group flex flex-col justify-between"
-                >
-                  <div className="relative h-36 w-full">
+            {enquiry.property ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-2xs group flex flex-col justify-between">
+                  <div className="relative h-36 w-full bg-slate-100">
                     <Image
                       src="/images/properties/tower-popular-figma.jpg"
-                      alt={prop.title}
+                      alt={propertyTitle}
                       fill
                       className="object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/60 text-white text-[10px] font-semibold">
-                      {prop.type}
+                      {propertyType}
                     </span>
                   </div>
 
                   <div className="p-3.5 space-y-2">
                     <div>
                       <h5 className="text-xs font-bold text-[#0B132B]">
-                        {prop.title}
+                        {propertyTitle}
                       </h5>
                       <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                        📍 {prop.loc}
+                        📍 {propertyCity}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between pt-1">
-                      <div>
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-sm font-extrabold text-[#0B132B]">
-                            {prop.price}
-                          </span>
-                          <span className="text-[10px] text-slate-400 line-through">
-                            {prop.oldPrice}
-                          </span>
-                        </div>
-                        <span className="text-[10px] font-bold text-emerald-600 block">
-                          %{prop.off}
-                        </span>
-                      </div>
+                      <span className="text-sm font-extrabold text-[#0B132B]">
+                        {propertyBudget}
+                      </span>
 
-                      <span
-                        className={`px-3 py-1 rounded-lg border text-xs font-bold ${prop.tagBg}`}
-                      >
-                        {prop.tag}
+                      <span className="px-3 py-1 rounded-lg border text-xs font-bold bg-blue-50 text-[#1865F2] border-blue-200">
+                        {leadStatus}
                       </span>
                     </div>
                   </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 py-2">
+                General enquiry — no specific property attached.
+              </p>
+            )}
           </div>
 
           {/* Note & Comment */}
@@ -364,7 +436,7 @@ export const PortalLeadDetail = ({
               </h4>
               <button
                 type="button"
-                onClick={onAddNote}
+                onClick={onAddNote || (() => setInternalNoteModalOpen(true))}
                 className={`text-xs font-bold text-[#1865F2] hover:underline flex items-center gap-1 cursor-pointer ${
                   can("lead.update") ? "" : "hidden"
                 }`}
@@ -374,40 +446,25 @@ export const PortalLeadDetail = ({
               </button>
             </div>
 
-            <div className="space-y-3">
-              {[1, 2].map((n) => (
-                <div
-                  key={n}
-                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1 relative"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="relative w-6 h-6 rounded-full overflow-hidden shrink-0 bg-slate-200 border border-slate-300">
-                        <Image
-                          src="/customers/arti_sharma.png"
-                          alt="Arti Sharma"
-                          fill
-                          className="object-cover"
-                        />
-                      </div>
-                      <span className="text-xs font-bold text-[#0B132B]">
-                        Arti sharma
-                      </span>
-                      <span className="text-[10px] text-slate-400">Today , 1:40 pm</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      <MoreVertical size={14} />
-                    </button>
+            {enquiry.comment ? (
+              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-full bg-[#EAF2FF] text-[#1865F2] flex items-center justify-center text-[10px] font-bold shrink-0">
+                    {initials}
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed pl-8">
-                    Customer is very interested in nbcc aspire, shared 3 options and will call tommarow for final discustion
-                  </p>
+                  <span className="text-xs font-bold text-[#0B132B]">
+                    Latest Note
+                  </span>
                 </div>
-              ))}
-            </div>
+                <p className="text-xs text-slate-600 leading-relaxed pl-8 whitespace-pre-wrap">
+                  {enquiry.comment}
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400 italic">
+                No notes or comments saved yet.
+              </p>
+            )}
           </div>
         </div>
 
@@ -479,35 +536,27 @@ export const PortalLeadDetail = ({
             <div className="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
               {[
                 {
-                  title: "Call Made",
-                  time: "Today 12:30 PM",
-                  icon: Phone,
+                  title: "Enquiry Submitted",
+                  time: createdOn,
+                  icon: CheckCircle,
                   color: "bg-blue-500",
                 },
                 {
-                  title: "Whatsapp Message Sent",
-                  time: "Today 1:30 PM",
-                  icon: MessageSquare,
+                  title: `Status: ${leadStatus}`,
+                  time: "Current",
+                  icon: RefreshCw,
                   color: "bg-emerald-500",
                 },
-                {
-                  title: "Follow-up Scheduled",
-                  time: "Today 1:35 PM",
-                  icon: RefreshCw,
-                  color: "bg-purple-500",
-                },
-                {
-                  title: "Notes Added",
-                  time: "Today 1:40 PM",
-                  icon: Plus,
-                  color: "bg-amber-500",
-                },
-                {
-                  title: "Status Changed",
-                  time: "Today 1:45 PM",
-                  icon: CheckCircle,
-                  color: "bg-rose-500",
-                },
+                ...(enquiry.comment
+                  ? [
+                      {
+                        title: "Notes Updated",
+                        time: "Saved",
+                        icon: Plus,
+                        color: "bg-amber-500",
+                      },
+                    ]
+                  : []),
               ].map((act, i) => {
                 const Icon = act.icon;
                 return (
@@ -531,10 +580,10 @@ export const PortalLeadDetail = ({
             </div>
           </div>
 
-          {/* Next Follow Up Card (Figma 1:1) */}
+          {/* Next Follow Up Card */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-2">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold text-[#0B132B]">Next Fallow up</h4>
+              <h4 className="text-xs font-bold text-[#0B132B]">Next Follow Up</h4>
               <button
                 type="button"
                 onClick={() => setInternalVisitModalOpen(true)}
@@ -550,11 +599,13 @@ export const PortalLeadDetail = ({
               <div className="w-7 h-7 rounded-full bg-[#EAF2FF] flex items-center justify-center text-[#1865F2] shrink-0 font-bold text-xs">
                 <Clock size={14} />
               </div>
-              <span className="text-xs font-bold text-[#EF4444]">Today 4 PM</span>
+              <span className="text-xs font-bold text-[#0B132B]">
+                {leadStatus === "Site Visit" ? "Site Visit Scheduled" : "Follow-up Pending"}
+              </span>
             </div>
 
             <p className="text-[11.5px] text-slate-500 leading-snug">
-              Call the customer for what they are intrested for.
+              Schedule a site visit or add a note to track your next customer touchpoint.
             </p>
           </div>
         </div>
@@ -564,45 +615,64 @@ export const PortalLeadDetail = ({
       <AddNoteModal
         isOpen={internalNoteModalOpen}
         onClose={() => setInternalNoteModalOpen(false)}
-        onSave={(note: any) => {
+        onSave={async (note: string | { type?: string; details?: string }) => {
           if (!can("lead.update")) {
             toast.error("You do not have permission to update leads.");
             return;
           }
-          if (note?.details) {
-            propertyApi
-              .submitEnquiry({
-                name: "Arti Sharma",
-                email: "arti.sharma@gmail.com",
-                phone: "+91 6424452322",
-                message: `${note.type || "Note"}: ${note.details}`,
-              })
-              .catch(() => {});
+          const noteText =
+            typeof note === "string"
+              ? note.trim()
+              : `${note?.type || "Note"}: ${note?.details || ""}`.trim();
+          if (!noteText || noteText === "Note:") {
+            toast.error("Please enter note details.");
+            return;
           }
-          setInternalNoteModalOpen(false);
-          toast.success("Note added to customer profile!");
+          try {
+            await crmApi.updateEnquiryComment(enquiry.id, noteText);
+            await queryClient.invalidateQueries({
+              queryKey: ["crm-enquiry-detail", resolvedLeadId],
+            });
+            setInternalNoteModalOpen(false);
+            toast.success("Note saved to lead profile!");
+          } catch {
+            toast.error("Could not save note.");
+          }
         }}
       />
 
       <ScheduleSiteVisitModal
         isOpen={internalVisitModalOpen}
         onClose={() => setInternalVisitModalOpen(false)}
-        onSave={(data: any) => {
+        onSave={async (data: {
+          visitDate?: string;
+          timeSlot?: string;
+          meetingPoint?: string;
+        }) => {
           if (!can("siteVisit.update")) {
             toast.error("You do not have permission to schedule site visits.");
             return;
           }
-          propertyApi
-            .bookSiteVisit({
-              visitDate: new Date().toISOString().slice(0, 10),
-              startTime: data?.timeSlot ? data.timeSlot.split(" - ")[0] : "14:00",
-              name: "Arti Sharma",
-              phone: "+91 6424452322",
-              message: data?.meetingPoint || "Site Visit Scheduled via Portal",
-            })
-            .catch(() => {});
-          setInternalVisitModalOpen(false);
-          toast.success("Site visit scheduled successfully!");
+          try {
+            if (enquiry.property?.id) {
+              await propertyApi.bookSiteVisit({
+                propertyId: enquiry.property.id,
+                visitDate: data?.visitDate || new Date().toISOString().slice(0, 10),
+                startTime: data?.timeSlot ? data.timeSlot.split(" - ")[0] : "14:00",
+                name: leadName,
+                phone: sanitizedPhone || "0000000000",
+                message: data?.meetingPoint || "Site Visit Scheduled via Portal",
+              });
+            }
+            await crmApi.updateEnquiryStatus(enquiry.id, "SITE_VISIT");
+            await queryClient.invalidateQueries({
+              queryKey: ["crm-enquiry-detail", resolvedLeadId],
+            });
+            setInternalVisitModalOpen(false);
+            toast.success("Site visit scheduled & lead status updated!");
+          } catch {
+            toast.error("Could not schedule site visit.");
+          }
         }}
       />
 
@@ -610,14 +680,24 @@ export const PortalLeadDetail = ({
         isOpen={internalPriorityModalOpen}
         onClose={() => setInternalPriorityModalOpen(false)}
         currentPriority={leadPriority}
-        onSelectPriority={(p: string) => {
+        onSelectPriority={async (p: string) => {
           if (!can("lead.update")) {
             toast.error("You do not have permission to update leads.");
             return;
           }
-          setLeadPriority(p);
+          const prev = overridePriority;
+          setOverridePriority(p);
           setInternalPriorityModalOpen(false);
-          toast.success(`Lead priority updated to ${p}!`);
+          try {
+            await crmApi.updateEnquiryComment(enquiry.id, `Priority: ${p}`);
+            await queryClient.invalidateQueries({
+              queryKey: ["crm-enquiry-detail", resolvedLeadId],
+            });
+            toast.success(`Lead priority updated to ${p}!`);
+          } catch {
+            setOverridePriority(prev);
+            toast.error("Could not update lead priority.");
+          }
         }}
       />
 
@@ -625,13 +705,25 @@ export const PortalLeadDetail = ({
         isOpen={internalReassignModalOpen}
         onClose={() => setInternalReassignModalOpen(false)}
         selectedCount={1}
-        onAssign={(agent) => {
+        onAssign={async (payload) => {
           if (!can("lead.update")) {
             toast.error("You do not have permission to reassign leads.");
             return;
           }
-          setInternalReassignModalOpen(false);
-          toast.success(`Lead reassigned to ${agent}!`);
+          const agentLabel =
+            typeof payload === "string"
+              ? payload
+              : payload?.selectedMembers?.join(", ") || "Team Member";
+          try {
+            await crmApi.updateEnquiryComment(enquiry.id, `Assigned to: ${agentLabel}`);
+            await queryClient.invalidateQueries({
+              queryKey: ["crm-enquiry-detail", resolvedLeadId],
+            });
+            setInternalReassignModalOpen(false);
+            toast.success(`Lead assigned to ${agentLabel}!`);
+          } catch {
+            toast.error("Could not assign lead.");
+          }
         }}
       />
     </div>

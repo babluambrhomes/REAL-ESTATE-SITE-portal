@@ -51,12 +51,13 @@ export function GoogleAuth({ AuthType }: GoogleAuthProps) {
               toast.success("Logged in successfully");
               router.push("/");
             },
-            onError: (err: any) => {
+            onError: (err: unknown) => {
+              const apiErr = err as { response?: { status?: number; data?: { message?: string } } };
               // If user is not found in database yet, automatically create account and sign in
               const isNotFound =
-                err?.response?.status === 404 ||
-                err?.response?.data?.message?.toLowerCase().includes("register") ||
-                err?.response?.data?.message?.toLowerCase().includes("not found");
+                apiErr?.response?.status === 404 ||
+                apiErr?.response?.data?.message?.toLowerCase().includes("register") ||
+                apiErr?.response?.data?.message?.toLowerCase().includes("not found");
 
               if (isNotFound) {
                 registerMutation.mutate(
@@ -69,9 +70,10 @@ export function GoogleAuth({ AuthType }: GoogleAuthProps) {
                       toast.success("Account created and logged in!");
                       router.push("/");
                     },
-                    onError: (regErr: any) => {
+                    onError: (regErr: unknown) => {
+                      const e = regErr as { response?: { data?: { message?: string } } };
                       toast.error(
-                        regErr?.response?.data?.message || "Google registration failed."
+                        e?.response?.data?.message || "Google registration failed."
                       );
                     },
                   }
@@ -93,13 +95,15 @@ export function GoogleAuth({ AuthType }: GoogleAuthProps) {
               toast.success("Registered successfully");
               router.push("/");
             },
-            onError: (err: any) => {
-              toast.error(err?.response?.data?.message || "Google registration failed.");
+            onError: (err: unknown) => {
+              const apiErr = err as { response?: { data?: { message?: string } } };
+              toast.error(apiErr?.response?.data?.message || "Google registration failed.");
             },
           }
         );
       }
-    } catch (error: any) {
+    } catch (err: unknown) {
+      const error = err as { code?: string; message?: string };
       console.error("Google authentication error:", error);
 
       if (error?.code === "auth/popup-closed-by-user") {

@@ -21,8 +21,10 @@ export default function OperationsDashboardPage() {
     <>
       <PortalStats
         activeProperties={data?.properties.active}
+        totalProperties={data?.properties.total}
         followers={data?.followers.total}
         newLeads={data?.leads.newCount}
+        siteVisits={0}
         isLoading={isLoading}
       />
       <PortalCharts

@@ -1,13 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
-import { Rocket, Check, Sparkles, Zap, ShieldCheck, Flame, ArrowRight } from "lucide-react";
+import { Rocket, Check, Zap, ShieldCheck, Flame } from "lucide-react";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
 import { Can } from "@/components/auth/Can";
-
-
+import { useMyProperties } from "@/lib/features/property/useProperties";
 
 const BOOST_PLANS = [
   {
@@ -20,11 +18,10 @@ const BOOST_PLANS = [
     features: [
       "Top 5 placement in area search",
       "Featured badge on card",
-      "SMS alerts to 25 verified buyers",
-      "Performance report after 7 days",
+      "Alerts to matched verified buyers",
+      "Performance summary after 7 days",
     ],
     popular: false,
-    color: "from-blue-500 to-indigo-600",
   },
   {
     id: "plan-30",
@@ -34,14 +31,13 @@ const BOOST_PLANS = [
     multiplier: "5x Leads",
     price: "₹ 2,499",
     features: [
-      "Top banner placement across portals",
+      "Priority placement across portals",
       "Verified Seller checkmark",
-      "WhatsApp broadcast to 150+ buyers",
-      "Dedicated buyer enquiry manager",
+      "Buyer outreach notifications",
+      "Dedicated buyer enquiry tracking",
       "Priority customer support",
     ],
     popular: true,
-    color: "from-blue-600 to-blue-800",
   },
   {
     id: "plan-vip",
@@ -51,28 +47,35 @@ const BOOST_PLANS = [
     multiplier: "10x Leads",
     price: "₹ 4,999",
     features: [
-      "Guaranteed #1 placement in locality",
-      "Professional 3D Tour promotion",
-      "Direct calls forwarded to you",
+      "Top placement in selected locality",
+      "Featured gallery showcase",
+      "Direct lead notifications",
       "Unlimited buyer matching alerts",
-      "Free legal & documentation support",
+      "Priority listing assistance",
     ],
     popular: false,
-    color: "from-amber-500 to-rose-600",
   },
 ];
 
-export default function PortalBoostProperty () {
+export default function PortalBoostProperty() {
+  const router = useRouter();
+  const { data: myProperties = [] } = useMyProperties();
   const [selectedPlan, setSelectedPlan] = useState("plan-30");
-  const [selectedProperty, setSelectedProperty] = useState("prop-1");
+  const [userSelectedPropertyId, setUserSelectedPropertyId] = useState<string>("");
 
+  const effectivePropertyId =
+    userSelectedPropertyId || (myProperties[0]?.id ?? "");
 
-  const route = useRouter()
-
-  const goBack = route.back
+  const selectedPropertyObj = myProperties.find((p) => p.id === effectivePropertyId);
 
   const handleActivateBoost = (planName: string) => {
-    toast.success(`${planName} activated successfully! Your listing is now boosted.`);
+    if (!effectivePropertyId) {
+      toast.error("Please post or select a property first.");
+      return;
+    }
+    toast(
+      `Plan "${planName}" selected for "${selectedPropertyObj?.title || "Listing"}". Online payment checkout is coming soon.`
+    );
   };
 
   return (
@@ -90,7 +93,7 @@ export default function PortalBoostProperty () {
             Get Up to 10x More Genuine Buyer Leads
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Boosted properties sell 3x faster with top search ranking and buyer alerts.
+            Boosted properties gain higher visibility in search rankings and buyer alerts.
           </p>
         </div>
 
@@ -100,13 +103,19 @@ export default function PortalBoostProperty () {
             Select Property:
           </label>
           <select
-            value={selectedProperty}
-            onChange={(e) => setSelectedProperty(e.target.value)}
-            className="h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white shadow-2xs focus:outline-none focus:border-[#1865F2]"
+            value={effectivePropertyId}
+            onChange={(e) => setUserSelectedPropertyId(e.target.value)}
+            className="h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white shadow-2xs focus:outline-none focus:border-[#1865F2] max-w-[260px]"
           >
-            <option value="prop-1">3 BHK Apartment • Sector 124, Noida</option>
-            <option value="prop-2">3 BHK Villa • Noida Extension</option>
-            <option value="prop-3">4 BHK Penthouse • Sector 150</option>
+            {myProperties.length === 0 ? (
+              <option value="">No posted properties yet</option>
+            ) : (
+              myProperties.map((prop) => (
+                <option key={prop.id} value={prop.id}>
+                  {prop.title} {prop.city ? `• ${prop.city}` : ""}
+                </option>
+              ))
+            )}
           </select>
         </div>
       </div>
@@ -158,7 +167,6 @@ export default function PortalBoostProperty () {
                   </span>
                 </div>
 
-                {/* Features List */}
                 <div className="space-y-2.5 pt-2">
                   {plan.features.map((feat) => (
                     <div key={feat} className="flex items-start gap-2.5 text-xs text-slate-700">
@@ -186,7 +194,7 @@ export default function PortalBoostProperty () {
                     }`}
                   >
                     <Zap size={14} />
-                    <span>Activate {plan.name}</span>
+                    <span>Select {plan.name}</span>
                   </button>
                 </Can>
               </div>
@@ -201,17 +209,17 @@ export default function PortalBoostProperty () {
           <ShieldCheck size={28} className="text-[#1865F2] shrink-0" />
           <div>
             <h4 className="text-xs font-bold text-[#0B132B]">
-              100% Genuine Buyer Guarantee
+              Verified Buyer Enquiries
             </h4>
             <p className="text-[11px] text-slate-500">
-              All leads generated through Boost campaigns are OTP-verified phone numbers.
+              All inquiries received on your boosted listings appear directly in CRM &amp; Leads.
             </p>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={goBack}
+          onClick={() => router.back()}
           className="px-5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
         >
           Back to Properties
@@ -219,4 +227,4 @@ export default function PortalBoostProperty () {
       </div>
     </div>
   );
-};
+}

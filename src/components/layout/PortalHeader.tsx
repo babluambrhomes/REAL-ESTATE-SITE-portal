@@ -2,104 +2,84 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import {
-  Search,
-  Bell,
-  MessageSquare,
-  ArrowRight,
-  Sparkles,
-  CheckCircle2,
-  Calendar,
-  X,
-  UserCheck,
-} from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useAppSelector } from "@/store/hooks";
+import { usePathname, useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight } from "lucide-react";
 import toast from "react-hot-toast";
+import { useAppSelector } from "@/store/hooks";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { useDashboardSummary } from "@/lib/features/dashboard/useDashboardSummary";
 import { usePermissions } from "@/lib/auth/usePermissions";
+import { getScopedPortalPath } from "@/lib/auth/access-control";
+import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
 
 interface PortalHeaderProps {
   onSearch?: (query: string) => void;
 }
 
-const NOTIFICATIONS = [
-  {
-    id: "notif-1",
-    title: "New Lead Inquiry",
-    desc: "Rohit Malhotra submitted an inquiry for 3 BHK Apartment",
-    time: "10 mins ago",
-    unread: true,
-  },
-  {
-    id: "notif-2",
-    title: "Site Visit Confirmed",
-    desc: "Rahul Sharma confirmed site visit for Today 4:00 PM",
-    time: "45 mins ago",
-    unread: true,
-  },
-  {
-    id: "notif-3",
-    title: "Draft Saved",
-    desc: "Your property draft for The Terraces was automatically backed up",
-    time: "2 hours ago",
-    unread: false,
-  },
-];
-
-const MESSAGES = [
-  {
-    id: "msg-1",
-    sender: "Rohit Malhotra",
-    text: "Is the price negotiable for the Sector 124 unit?",
-    time: "12m",
-  },
-  {
-    id: "msg-2",
-    sender: "Pooja Verma",
-    text: "Can we schedule a call tomorrow morning?",
-    time: "1h",
-  },
-];
-
 export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
-  const { user } = useAppSelector((state) => state.auth);
+  const { user, isAuthenticated } = useAppSelector((state) => state.auth);
+  const workspaceId = useAppSelector((state) => state.workspace.selectedWorkspaceId);
   const router = useRouter();
+  const pathname = usePathname();
+
   const [searchVal, setSearchVal] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
+  const [markedAllRead, setMarkedAllRead] = useState(false);
+
   const { data: dashboardSummary, isLoading: isSummaryLoading } = useDashboardSummary();
-  const { can, canAny } = usePermissions();
+  const { can, canAny, userScope } = usePermissions();
   const profilePercentage = dashboardSummary?.profile.percentage;
+
+  const crmHref = getScopedPortalPath(pathname, userScope, "/crm");
+  const propertyHref = getScopedPortalPath(pathname, userScope, "/property");
+  const accountHref = getScopedPortalPath(pathname, userScope, "/account");
+
+  const { data: recentEnquiries = [] } = useQuery<ApiEnquiry[]>({
+    queryKey: ["header", "recent-enquiries", workspaceId ?? "individual"],
+    enabled: isAuthenticated && can("lead.read"),
+    queryFn: async () => {
+      const res = await crmApi.getEnquiries({ limit: 5 });
+      const raw = res?.data;
+      if (Array.isArray(raw)) return raw;
+      if (raw && Array.isArray(raw.data)) return raw.data;
+      return [];
+    },
+  });
 
   const userName =
     [user?.person?.firstName, user?.person?.lastName].filter(Boolean).join(" ") ||
     user?.email ||
-    ""; 
+    "";
+
+  const unreadAlerts = markedAllRead
+    ? []
+    : recentEnquiries.filter((e) => e.status === "NEW" || e.status === "SITE_VISIT");
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (onSearch) onSearch(searchVal);
-    else if (searchVal.trim()) {
-      toast.success(`Filtering portal for "${searchVal}"`);
+    if (onSearch) {
+      onSearch(searchVal);
+      return;
+    }
+    const trimmed = searchVal.trim();
+    if (trimmed) {
+      router.push(`${propertyHref}?search=${encodeURIComponent(trimmed)}`);
     }
   };
 
   return (
     <header className="w-full bg-transparent flex flex-col md:flex-row md:items-center justify-between gap-4 font-jakarta relative z-30">
-      {/* Left: Greeting & Subtitle */}
       <div>
-        <h1 className="text-[24px]  font-bold text-[#0B132B] tracking-tight">
+        <h1 className="text-[24px] font-bold text-[#0B132B] tracking-tight">
           Hi, {userName}
         </h1>
-        
       </div>
 
-      {/* Right: Search, Chat, Notifications & Profile Completion */}
-      <div className="flex  items-center gap-3 sm:gap-3.5 relative">
+      <div className="flex items-center gap-3 sm:gap-3.5 relative">
         <WorkspaceSwitcher />
+
         {/* Search Bar Input */}
         <form
           onSubmit={handleSearchSubmit}
@@ -107,7 +87,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
         >
           <input
             type="text"
-            placeholder="Search Anything..."
+            placeholder="Search Properties..."
             value={searchVal}
             onChange={(e) => setSearchVal(e.target.value)}
             className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none bg-transparent"
@@ -126,7 +106,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
           </button>
         </form>
 
-        {/* Message / Chat Icon */}
+        {/* Enquiries / Messages Quick View */}
         <div
           className={canAny(["buyerQuestion.read", "lead.read"]) ? "relative" : "hidden"}
         >
@@ -137,52 +117,60 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
               setShowNotifications(false);
             }}
             className="w-9 h-9 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-600 hover:text-[#1865F2] flex items-center justify-center transition-colors shadow-2xs relative cursor-pointer overflow-hidden p-1.5"
-            title="Messages"
+            title="Recent Enquiries"
           >
             <Image
               src="/icon/dashboard/chat-bubble.svg"
-              alt="Messages"
+              alt="Enquiries"
               width={20}
               height={20}
               className="object-contain"
             />
           </button>
 
-          {/* Messages Dropdown */}
           {showMessages && (
             <div className="absolute right-0 top-full mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-50 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <span className="text-xs font-bold text-[#0B132B]">Buyer Messages</span>
-                <span className="text-[10px] text-[#1865F2] font-semibold">2 New</span>
+                <span className="text-xs font-bold text-[#0B132B]">Buyer Enquiries</span>
+                <span className="text-[10px] text-[#1865F2] font-semibold">
+                  {recentEnquiries.length} Recent
+                </span>
               </div>
               <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto">
-                {MESSAGES.map((msg) => (
-                  <div
-                    key={msg.id}
-                    onClick={() => {
-                      setShowMessages(false);
-                      router.push("/crm");
-                    }}
-                    className="py-2.5 px-1 hover:bg-slate-50 cursor-pointer rounded-lg transition-colors"
-                  >
-                    <div className="flex justify-between items-center text-xs">
-                      <strong className="text-slate-800 font-semibold">{msg.sender}</strong>
-                      <span className="text-[10px] text-slate-400">{msg.time}</span>
+                {recentEnquiries.length === 0 ? (
+                  <p className="py-5 text-center text-[11px] text-slate-400">
+                    No buyer messages yet.
+                  </p>
+                ) : (
+                  recentEnquiries.map((msg) => (
+                    <div
+                      key={msg.id}
+                      onClick={() => {
+                        setShowMessages(false);
+                        router.push(`${crmHref}/${msg.id}`);
+                      }}
+                      className="py-2.5 px-1 hover:bg-slate-50 cursor-pointer rounded-lg transition-colors"
+                    >
+                      <div className="flex justify-between items-center text-xs">
+                        <strong className="text-slate-800 font-semibold truncate">
+                          {msg.name || "Lead"}
+                        </strong>
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {msg.createdAt
+                            ? new Date(msg.createdAt).toLocaleDateString("en-IN", {
+                                day: "numeric",
+                                month: "short",
+                              })
+                            : ""}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {msg.message || msg.property?.title || "Interested in your listing"}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-500 truncate mt-0.5">{msg.text}</p>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
-              {/* <button
-                type="button"
-                onClick={() => {
-                  setShowMessages(false);
-                  router.push("/crm");
-                }}
-                className="w-full mt-2 py-1.5 text-center text-xs font-bold text-[#1865F2] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-              >
-                Go to CRM Leads →
-              </button> */}
             </div>
           )}
         </div>
@@ -205,48 +193,71 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
               height={20}
               className="object-contain"
             />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#1865F2] rounded-full" />
+            {unreadAlerts.length > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#1865F2] rounded-full" />
+            )}
           </button>
 
-          {/* Notifications Dropdown */}
           {showNotifications && (
             <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl z-50 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                 <span className="text-xs font-bold text-[#0B132B]">Recent Alerts</span>
                 <button
                   type="button"
-                  onClick={() => toast.success("All notifications marked as read")}
+                  onClick={() => {
+                    setMarkedAllRead(true);
+                    toast.success("All notifications marked as read");
+                  }}
                   className="text-[10.5px] text-[#1865F2] font-semibold hover:underline cursor-pointer"
                 >
                   Mark all read
                 </button>
               </div>
               <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-                {NOTIFICATIONS.map((n) => (
-                  <div
-                    key={n.id}
-                    onClick={() => {
-                      setShowNotifications(false);
-                      if (n.id === "notif-1") router.push("/crm");
-                      if (n.id === "notif-2") router.push("/property");
-                    }}
-                    className={`py-2.5 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer transition-colors ${
-                      n.unread ? "bg-blue-50/40" : ""
-                    }`}
-                  >
-                    <div className="flex justify-between items-center text-xs">
-                      <strong className="text-slate-900 font-bold">{n.title}</strong>
-                      <span className="text-[10px] text-slate-400">{n.time}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">{n.desc}</p>
-                  </div>
-                ))}
+                {recentEnquiries.length === 0 ? (
+                  <p className="py-5 text-center text-[11px] text-slate-400">
+                    No new alerts.
+                  </p>
+                ) : (
+                  recentEnquiries.map((item) => {
+                    const isUnread = !markedAllRead && (item.status === "NEW" || item.status === "SITE_VISIT");
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => {
+                          setShowNotifications(false);
+                          router.push(`${crmHref}/${item.id}`);
+                        }}
+                        className={`py-2.5 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer transition-colors ${
+                          isUnread ? "bg-blue-50/40" : ""
+                        }`}
+                      >
+                        <div className="flex justify-between items-center text-xs">
+                          <strong className="text-slate-900 font-bold">
+                            {item.status === "SITE_VISIT" ? "Site Visit Requested" : "Buyer Enquiry"}
+                          </strong>
+                          <span className="text-[10px] text-slate-400">
+                            {item.createdAt
+                              ? new Date(item.createdAt).toLocaleDateString("en-IN", {
+                                  day: "numeric",
+                                  month: "short",
+                                })
+                              : ""}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          {item.name} enquired about {item.property?.title || "your property"}
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}
         </div>
 
-        {/* Profile Completion Card (Figma Exact 1:1) */}
+        {/* Profile Completion Card */}
         <div
           className={
             can("sellerProfile.read")
@@ -263,7 +274,6 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
             )}
           </div>
 
-          {/* Progress bar */}
           <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-1">
             <div
               className="h-full bg-[#1865F2] rounded-full transition-all duration-500"
@@ -279,7 +289,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
             </span>
             <button
               type="button"
-              onClick={() => router.push("/account")}
+              onClick={() => router.push(accountHref)}
               className="text-[#1865F2] font-semibold hover:underline flex items-center gap-0.5 shrink-0 cursor-pointer"
             >
               <span>Complete Now</span>

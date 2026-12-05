@@ -227,7 +227,7 @@ export default function RegisterForm() {
               Welcome to Roofin
             </h1>
             <p className="mt-1.5 text-[12px] text-black">
-              India's trusted property platform for buyers, sellers, builders, and agents.
+              India&apos;s trusted property platform for buyers, sellers, builders, and agents.
             </p>
           </div>
 

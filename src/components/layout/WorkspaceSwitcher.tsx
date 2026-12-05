@@ -1,17 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown } from "lucide-react";
 import toast from "react-hot-toast";
+import { getScopeHomePath, resolveUserScope } from "@/lib/auth/access-control";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setSelectedWorkspace } from "@/store/slice/workspaceSlice";
 import type { Workspace } from "@/types";
 
 export const WorkspaceSwitcher = () => {
+  const router = useRouter();
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   const { workspaces, selectedWorkspaceId } = useAppSelector((state) => state.workspace);
+  const user = useAppSelector((state) => state.auth.user);
   const [manualOpen, setManualOpen] = useState(false);
   const [selectionDismissed, setSelectionDismissed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -52,6 +56,10 @@ export const WorkspaceSwitcher = () => {
     queryClient.removeQueries();
     setManualOpen(false);
     setSelectionDismissed(false);
+    const targetHome = getScopeHomePath(resolveUserScope(workspace, user));
+    if (targetHome && targetHome !== "/unauthorized") {
+      router.replace(targetHome);
+    }
     toast.success(`Switched to ${workspace.label}`);
   };
 

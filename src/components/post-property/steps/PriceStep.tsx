@@ -27,7 +27,7 @@ export function PriceStep({ form, onChange }: PriceStepProps) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-2xs space-y-6">
       <div>
-        <h3 className="text-[17px] font-bold text-[#0B132B]">4. Price &amp; Availability</h3>
+        <h3 className="text-[17px] font-bold text-[#0B132B]">4. Price & Availability</h3>
         <p className="text-xs text-slate-500 mt-0.5">
           Set accurate pricing details to attract genuine buyers or tenants.
         </p>

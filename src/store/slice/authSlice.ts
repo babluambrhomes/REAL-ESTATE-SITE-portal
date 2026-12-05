@@ -34,7 +34,7 @@ const loadInitialState = (): AuthState => {
   return initialState;
 };
 
-const persistAuth = (auth: { user: any; accessToken: string; refreshToken?: string | null }) => {
+const persistAuth = (auth: { user: AuthState["user"]; accessToken: string; refreshToken?: string | null }) => {
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem("roofin_auth", JSON.stringify(auth));

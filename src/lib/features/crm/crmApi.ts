@@ -41,7 +41,7 @@ export const crmApi = {
   // Fetch seller's enquiries / leads
   getEnquiries: (params?: { page?: number; limit?: number; status?: string; search?: string }) =>
     apiClient
-      .get<{ statusCode: number; success: boolean; data: { data: ApiEnquiry[]; meta: any } }>(
+      .get<{ statusCode: number; success: boolean; data: { data: ApiEnquiry[]; meta: Record<string, unknown> } }>(
         "/enquiries/me",
         { params }
       )
@@ -76,7 +76,7 @@ export const crmApi = {
   // Get seller's site visits
   getSellerSiteVisits: (params?: { page?: number; limit?: number; status?: string }) =>
     apiClient
-      .get<{ statusCode: number; success: boolean; data: { data: ApiSiteVisit[]; meta: any } }>(
+      .get<{ statusCode: number; success: boolean; data: { data: ApiSiteVisit[]; meta: Record<string, unknown> } }>(
         "/site-visits/seller",
         { params }
       )

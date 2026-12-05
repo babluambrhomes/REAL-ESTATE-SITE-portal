@@ -2,21 +2,17 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/lib/axios";
+import { usePermissions } from "@/lib/auth/usePermissions";
 import {
   X,
   Smartphone,
   Globe,
   Check,
-  CheckCircle2,
   Calendar,
   Clock,
-  MapPin,
-  Flame,
-  Zap,
-  Snowflake,
   UploadCloud,
-  FileText,
-  User,
   Info,
 } from "lucide-react";
 
@@ -44,14 +40,14 @@ export const PreviewAsSellerModal = ({
   onClose,
   onOpenPreview,
   property = {
-    title: "The Terraces At Max Estate 361",
-    specs: "3 BHK . Apartment . Sector 124, Noida",
-    price: "₹ 1.2 Cr",
-    views: "1.2k Views",
-    leads: 128,
-    visits: 20,
+    title: "Selected Property",
+    specs: "Property Listing",
+    price: "Price on request",
+    views: "0 Views",
+    leads: 0,
+    visits: 0,
     image: "/images/properties/tower-popular-figma.jpg",
-    status: "On Going",
+    status: "ACTIVE",
   },
 }: PreviewAsSellerModalProps) => {
   const [selectedMode, setSelectedMode] = useState<"desktop" | "mobile">("desktop");
@@ -89,7 +85,7 @@ export const PreviewAsSellerModal = ({
               fill
               className="object-cover"
               onError={(e) => {
-                (e.target as any).src = "/images/properties/tower-popular-figma.jpg";
+                (e.currentTarget as HTMLImageElement).src = "/images/properties/tower-popular-figma.jpg";
               }}
             />
           </div>
@@ -245,8 +241,8 @@ export const LeadsPriorityModal = ({
   isOpen,
   onClose,
   lead = {
-    name: "Arti Sharma",
-    phone: "+91 6424452322",
+    name: "Selected Lead",
+    phone: "",
     priority: "Hot",
   },
   currentPriority,
@@ -506,7 +502,13 @@ export const AddNoteModal = ({ isOpen, onClose, onSave }: AddNoteModalProps) => 
 interface ScheduleSiteVisitModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave?: (data: any) => void;
+  onSave?: (data: {
+    date?: string;
+    timeSlot?: string;
+    visitType?: string;
+    duration?: string;
+    meetingPoint?: string;
+  }) => void;
 }
 
 export const ScheduleSiteVisitModal = ({
@@ -514,13 +516,11 @@ export const ScheduleSiteVisitModal = ({
   onClose,
   onSave,
 }: ScheduleSiteVisitModalProps) => {
-  const [date, setDate] = useState("22 Jun 2026");
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [timeSlot, setTimeSlot] = useState("2:00 PM - 3:00 PM");
   const [visitType, setVisitType] = useState("Site visit");
   const [duration, setDuration] = useState("30 Minutes");
-  const [meetingPoint, setMeetingPoint] = useState(
-    "Tower A, NBCC Aspire Silicon City, Sector 76, Noida"
-  );
+  const [meetingPoint, setMeetingPoint] = useState("");
   const [notifyWhatsapp, setNotifyWhatsapp] = useState(true);
   const [notifySms, setNotifySms] = useState(true);
   const [notifyEmail, setNotifyEmail] = useState(false);
@@ -714,45 +714,82 @@ export const ScheduleSiteVisitModal = ({
 /* =========================================================================
    5. BULK ASSIGN LEADS MODAL (Figma 1:1 - Screenshots 1 to 5)
    ========================================================================= */
+export interface BulkAssignPayload {
+  leadsCount: number;
+  assignmentType: "equal" | "custom";
+  selectedMembers: string[];
+  note: string;
+}
+
 interface BulkAssignLeadsModalProps {
   isOpen: boolean;
   onClose: () => void;
   selectedLeadCount?: number;
   selectedCount?: number;
-  onAssign?: (data: any) => void;
+  onAssign?: (data: BulkAssignPayload) => void;
 }
 
 export const BulkAssignLeadsModal = ({
   isOpen,
   onClose,
-  selectedLeadCount = 245,
+  selectedLeadCount = 1,
   selectedCount,
   onAssign,
 }: BulkAssignLeadsModalProps) => {
+  const { organizationId } = usePermissions();
   const [chooseMode, setChooseMode] = useState<"number" | "filter">("number");
-  const effectiveCount = selectedCount ?? selectedLeadCount ?? 245;
+  const effectiveCount = selectedCount ?? selectedLeadCount ?? 1;
   const [leadsCount, setLeadsCount] = useState(effectiveCount);
   const [assignmentType, setAssignmentType] = useState<"equal" | "custom">("equal");
-  const [selectedMembers, setSelectedMembers] = useState<string[]>([
-    "Rohit Sharma",
-    "Priya Singh",
-    "Arti Sharma",
-  ]);
+  const [manualMembers, setManualMembers] = useState<string[] | null>(null);
   const [note, setNote] = useState("");
   const [notifyInApp, setNotifyInApp] = useState(true);
   const [notifyWhatsapp, setNotifyWhatsapp] = useState(true);
   const [notifyEmail, setNotifyEmail] = useState(false);
 
+  const { data: orgMembers = [] } = useQuery<Array<{ name: string; avatar: string }>>({
+    queryKey: ["modal-org-members", organizationId],
+    enabled: isOpen && Boolean(organizationId),
+    queryFn: async () => {
+      const res = await apiClient.get<{
+        data?: Array<{
+          user?: { fullName?: string; name?: string; email?: string };
+          fullName?: string;
+          email?: string;
+        }>;
+      }>(`/orgs/${organizationId}/members`);
+      const list = Array.isArray(res?.data?.data) ? res.data.data : [];
+      return list
+        .map((m) => {
+          const name = m.user?.fullName || m.user?.name || m.fullName || m.user?.email || m.email || "";
+          return {
+            name: name.trim(),
+            avatar: (name.trim()[0] || "M").toUpperCase(),
+          };
+        })
+        .filter((m) => Boolean(m.name));
+    },
+  });
+
   if (!isOpen) return null;
 
+  const availableMembers =
+    orgMembers.length > 0
+      ? orgMembers
+      : [{ name: "Self (Account Owner)", avatar: "S" }];
+
+  const selectedMembers =
+    manualMembers ?? availableMembers.slice(0, 3).map((m) => m.name);
+
   const toggleMember = (name: string) => {
-    setSelectedMembers((prev) =>
-      prev.includes(name)
-        ? prev.length > 1
-          ? prev.filter((m) => m !== name)
-          : prev
-        : [...prev, name]
-    );
+    setManualMembers((prev) => {
+      const current = prev ?? availableMembers.slice(0, 3).map((m) => m.name);
+      return current.includes(name)
+        ? current.length > 1
+          ? current.filter((m) => m !== name)
+          : current
+        : [...current, name];
+    });
   };
 
   // Distribution Math calculation
@@ -959,27 +996,33 @@ export const BulkAssignLeadsModal = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <select className="h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-700 bg-white">
-              <option>Choose a team member</option>
-              <option>Rohit Sharma</option>
-              <option>Priya Singh</option>
-              <option>Arti Sharma</option>
+            <select
+              onChange={(e) => {
+                if (e.target.value) toggleMember(e.target.value);
+              }}
+              defaultValue=""
+              className="h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-700 bg-white"
+            >
+              <option value="" disabled>
+                Choose a team member
+              </option>
+              {availableMembers.map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.name}
+                </option>
+              ))}
             </select>
 
-            <select className="h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-700 bg-white">
-              <option>Search team members...</option>
-              <option>Sales Team Noida</option>
-              <option>Floor Managers</option>
-            </select>
+            <div className="h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-500 bg-slate-50 flex items-center">
+              {orgMembers.length > 0
+                ? `${orgMembers.length} active org members loaded`
+                : "Individual workspace mode"}
+            </div>
           </div>
 
           {/* Selected Member Chips */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            {[
-              { name: "Rohit Sharma", avatar: "R", color: "bg-blue-100 text-[#1865F2]" },
-              { name: "Priya Singh", avatar: "P", color: "bg-rose-100 text-rose-600" },
-              { name: "Arti Sharma", avatar: "A", color: "bg-purple-100 text-purple-600" },
-            ].map((m) => {
+            {availableMembers.map((m) => {
               const isChecked = selectedMembers.includes(m.name);
               return (
                 <div
@@ -997,11 +1040,10 @@ export const BulkAssignLeadsModal = ({
                     onChange={() => {}}
                     className="w-3.5 h-3.5 rounded text-[#1865F2]"
                   />
-                  <span className={`w-5 h-5 rounded-full ${m.color} text-[10px] font-bold flex items-center justify-center`}>
+                  <span className="w-5 h-5 rounded-full bg-blue-100 text-[#1865F2] text-[10px] font-bold flex items-center justify-center">
                     {m.avatar}
                   </span>
                   <span className="text-xs font-bold text-slate-800">{m.name}</span>
-                  <span className="text-slate-400 hover:text-slate-600 text-xs">✕</span>
                 </div>
               );
             })}

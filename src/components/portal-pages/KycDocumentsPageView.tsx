@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { AxiosError } from "axios";
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   Clock,
   Download,
@@ -19,6 +21,7 @@ import toast from "react-hot-toast";
 import { kycDocumentApi } from "@/lib/features/kyc/kycDocumentApi";
 import { useKycDocuments } from "@/lib/features/kyc/useKycDocuments";
 import { Can } from "@/components/auth/Can";
+import { PageLoader } from "@/components/ui/PageLoader";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import type {
   KycDocType,
@@ -117,11 +120,48 @@ function StatusBadge({ status }: { status: Status }) {
   );
 }
 
-export default function ManageDocuments() {
+const KYC_RETURN_TO_KEY = "roofin_kyc_return_to";
+
+function ManageDocumentsContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { data, isLoading, isFetching, isError, error, refetch, upload } =
     useKycDocuments();
-  const { canAny } = usePermissions();
+  const { canAny, canPath } = usePermissions();
   const canUploadKyc = canAny(["kyc.submit", "kyc.update"]);
+
+  const safeReturnTo = useMemo(() => {
+    const queryReturnTo = searchParams.get("returnTo");
+    let storedReturnTo = "";
+    if (!queryReturnTo && typeof window !== "undefined") {
+      try {
+        storedReturnTo = window.sessionStorage.getItem(KYC_RETURN_TO_KEY) || "";
+      } catch {}
+    }
+    const candidate = queryReturnTo || storedReturnTo;
+    if (candidate && candidate.startsWith("/") && !candidate.startsWith("//")) {
+      const pathPart = candidate.split("?")[0];
+      if (canPath(pathPart)) return candidate;
+    }
+    return null;
+  }, [canPath, searchParams]);
+
+  const backLabel = safeReturnTo?.includes("/property/add-new")
+    ? "Back to Post Property"
+    : safeReturnTo?.includes("/account")
+      ? "Back to Account"
+      : "Go Back";
+
+  const handleGoBack = () => {
+    if (safeReturnTo) {
+      try {
+        window.sessionStorage.removeItem(KYC_RETURN_TO_KEY);
+      } catch {}
+      router.push(safeReturnTo);
+      return;
+    }
+    router.back();
+  };
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | Status>("ALL");
@@ -302,7 +342,15 @@ export default function ManageDocuments() {
             Manage organization KYC documents, like PAN card.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleGoBack}
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 text-xs font-bold text-[#1865F2] hover:bg-blue-100 cursor-pointer transition-colors"
+          >
+            <ArrowLeft size={14} />
+            {backLabel}
+          </button>
           <button
             type="button"
             onClick={() => refetch()}
@@ -533,5 +581,13 @@ export default function ManageDocuments() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ManageDocuments() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading KYC documents..." />}>
+      <ManageDocumentsContent />
+    </Suspense>
   );
 }

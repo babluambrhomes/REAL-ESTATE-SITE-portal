@@ -23,9 +23,10 @@ export const AuthInitializer = () => {
 
     userApi
       .getProfile()
-      .then((res: any) => {
-        const profile = res?.data?.user ?? res?.data;
-        if (isMounted && profile) {
+      .then((res) => {
+        const nested = res?.data as unknown as { user?: Parameters<typeof updateUser>[0] };
+        const profile = nested?.user ?? res?.data;
+        if (isMounted && profile && typeof profile === "object") {
           dispatch(updateUser(profile));
         }
       })

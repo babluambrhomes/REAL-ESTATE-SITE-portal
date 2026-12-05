@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, FileText, Headphones, X } from "lucide-react";
 import toast from "react-hot-toast";
@@ -17,7 +16,7 @@ import {
 import { propertyApi } from "@/lib/features/property/propertyApi";
 import { usePropertyDetail, usePropertyMutations } from "@/lib/features/property/useProperties";
 import { useAppSelector } from "@/store/hooks";
-import type { PortalPropertyRecord } from "@/types";
+import type { PortalPropertyRecord, PropertyDraft } from "@/types";
 import { STEPPER } from "./constants";
 import {
   buildCreatePropertyPayload,
@@ -99,6 +98,33 @@ function extractPhotosFromProperty(prop?: PortalPropertyRecord): UploadedPhotoIt
   return items;
 }
 
+const POST_PROPERTY_AUTOSAVE_KEY = "roofin_post_property_autosave";
+const KYC_RETURN_TO_KEY = "roofin_kyc_return_to";
+
+function loadAutosavedPostProperty(): PropertyDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(POST_PROPERTY_AUTOSAVE_KEY);
+    return raw ? (JSON.parse(raw) as PropertyDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistAutosavedPostProperty(draft: PropertyDraft): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(POST_PROPERTY_AUTOSAVE_KEY, JSON.stringify(draft));
+  } catch {}
+}
+
+function clearAutosavedPostProperty(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(POST_PROPERTY_AUTOSAVE_KEY);
+  } catch {}
+}
+
 interface WizardSessionProps extends PortalPostPropertyProps {
   editId: string | null;
   draftParam: string | null;
@@ -177,20 +203,38 @@ function PostPropertyWizard({
             next.pricePerSqft = computed;
           }
         }
+        if (!isEditMode && !isSubmitted) {
+          persistAutosavedPostProperty({
+            ...mapFormStateToDraft(next, currentStep),
+            draftId: activeDraftId ?? undefined,
+          });
+        }
         return next;
       });
     },
-    []
+    [activeDraftId, currentStep, isEditMode, isSubmitted]
   );
 
-  const handleDomainChange = useCallback((domain: PropertyDomainType) => {
-    const subtypes = getSubtypesForDomain(domain);
-    setForm((prev) => ({
-      ...prev,
-      propertyType: domain,
-      selectedSubtype: subtypes[0]?.label ?? prev.selectedSubtype,
-    }));
-  }, []);
+  const handleDomainChange = useCallback(
+    (domain: PropertyDomainType) => {
+      const subtypes = getSubtypesForDomain(domain);
+      setForm((prev) => {
+        const next = {
+          ...prev,
+          propertyType: domain,
+          selectedSubtype: subtypes[0]?.label ?? prev.selectedSubtype,
+        };
+        if (!isEditMode && !isSubmitted) {
+          persistAutosavedPostProperty({
+            ...mapFormStateToDraft(next, currentStep),
+            draftId: activeDraftId ?? undefined,
+          });
+        }
+        return next;
+      });
+    },
+    [activeDraftId, currentStep, isEditMode, isSubmitted]
+  );
 
   const appendPhotoFiles = (files: FileList) => {
     const validFiles = Array.from(files).filter((file) => file.type.startsWith("image/"));
@@ -345,6 +389,12 @@ function PostPropertyWizard({
   const handleStepClick = (targetStep: number) => {
     if (isSubmitted) return;
     if (targetStep < currentStep) {
+      if (!isEditMode) {
+        persistAutosavedPostProperty({
+          ...mapFormStateToDraft(form, targetStep),
+          draftId: activeDraftId ?? undefined,
+        });
+      }
       setCurrentStep(targetStep);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
@@ -352,13 +402,26 @@ function PostPropertyWizard({
     for (let s = currentStep; s < targetStep; s += 1) {
       if (!validateStep(s, form, uploadedPhotos, isEditMode)) return;
     }
+    if (!isEditMode) {
+      persistAutosavedPostProperty({
+        ...mapFormStateToDraft(form, targetStep),
+        draftId: activeDraftId ?? undefined,
+      });
+    }
     setCurrentStep(targetStep);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handlePrev = () => {
     if (currentStep > 1) {
-      setCurrentStep((prev) => prev - 1);
+      const nextStep = currentStep - 1;
+      if (!isEditMode) {
+        persistAutosavedPostProperty({
+          ...mapFormStateToDraft(form, nextStep),
+          draftId: activeDraftId ?? undefined,
+        });
+      }
+      setCurrentStep(nextStep);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -376,10 +439,46 @@ function PostPropertyWizard({
         draftId: activeDraftId ?? undefined,
       });
       setActiveDraftId(savedDraft.draftId ?? null);
+      persistAutosavedPostProperty(savedDraft);
       toast.success("Draft saved! You can resume it anytime under Drafts.");
     } catch {
       toast.error("Could not save draft.");
     }
+  };
+
+  const handleNavigatePreservingForm = (targetPath: string, extraTab?: string) => {
+    let returnUrl = pathname;
+    if (isEditMode && editId) {
+      returnUrl = `${pathname}?edit=${encodeURIComponent(editId)}`;
+    } else {
+      try {
+        const savedDraft = savePropertyDraft({
+          ...mapFormStateToDraft(form, currentStep),
+          draftId: activeDraftId ?? undefined,
+        });
+        setActiveDraftId(savedDraft.draftId ?? null);
+        persistAutosavedPostProperty(savedDraft);
+        if (savedDraft.draftId) {
+          returnUrl = `${pathname}?draft=${encodeURIComponent(savedDraft.draftId)}`;
+        }
+      } catch {
+        persistAutosavedPostProperty({
+          ...mapFormStateToDraft(form, currentStep),
+          draftId: activeDraftId ?? undefined,
+        });
+      }
+    }
+
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem(KYC_RETURN_TO_KEY, returnUrl);
+      } catch {}
+    }
+
+    const paramsOut = new URLSearchParams();
+    if (extraTab) paramsOut.set("tab", extraTab);
+    paramsOut.set("returnTo", returnUrl);
+    router.push(`${targetPath}?${paramsOut.toString()}`);
   };
 
   const handleNext = async () => {
@@ -396,7 +495,14 @@ function PostPropertyWizard({
     if (!validateStep(currentStep, form, uploadedPhotos, isEditMode) || isSubmitting) return;
 
     if (currentStep < 7) {
-      setCurrentStep((prev) => prev + 1);
+      const nextStep = currentStep + 1;
+      if (!isEditMode) {
+        persistAutosavedPostProperty({
+          ...mapFormStateToDraft(form, nextStep),
+          draftId: activeDraftId ?? undefined,
+        });
+      }
+      setCurrentStep(nextStep);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -431,6 +537,7 @@ function PostPropertyWizard({
         deletePropertyDraft(activeDraftId);
         setActiveDraftId(null);
       }
+      clearAutosavedPostProperty();
 
       toast.success(
         isEditMode
@@ -452,6 +559,7 @@ function PostPropertyWizard({
     uploadedPhotos.forEach((p) => {
       if (p.img.startsWith("blob:")) URL.revokeObjectURL(p.img);
     });
+    clearAutosavedPostProperty();
     setForm(createInitialFormState());
     setUploadedPhotos([]);
     setSelectedPhotoId("");
@@ -548,13 +656,14 @@ function PostPropertyWizard({
               You can save drafts now, and publishing a listing requires verification.
             </span>
           </div>
-          <Link
-            href={kycPath}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors shrink-0 self-start sm:self-auto"
+          <button
+            type="button"
+            onClick={() => handleNavigatePreservingForm(kycPath)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors shrink-0 self-start sm:self-auto cursor-pointer"
           >
             <span>Complete KYC</span>
             <ArrowRight size={13} />
-          </Link>
+          </button>
         </div>
       )}
 
@@ -713,18 +822,20 @@ function PostPropertyWizard({
               </div>
               {submitError.status === 403 && (
                 <div className="flex items-center gap-2 shrink-0">
-                  <Link
-                    href={kycPath}
-                    className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors"
+                  <button
+                    type="button"
+                    onClick={() => handleNavigatePreservingForm(kycPath)}
+                    className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer"
                   >
                     Complete KYC
-                  </Link>
-                  <Link
-                    href={accountPath}
-                    className="px-3.5 py-1.5 rounded-lg border border-rose-300 bg-white hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors"
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigatePreservingForm(accountPath, "verification")}
+                    className="px-3.5 py-1.5 rounded-lg border border-rose-300 bg-white hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer"
                   >
                     Profile
-                  </Link>
+                  </button>
                 </div>
               )}
             </div>
@@ -849,6 +960,11 @@ export const PortalPostProperty = ({
   onComplete,
 }: PortalPostPropertyProps) => {
   const searchParams = useSearchParams();
+  const isClientMounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const editParam = searchParams.get("edit");
   const draftParam = searchParams.get("draft");
   const editId = editParam && propertyApi.isUUID(editParam) ? editParam : null;
@@ -859,6 +975,15 @@ export const PortalPostProperty = ({
 
   const resolvedSession = useMemo(() => {
     const baseForm = createInitialFormState();
+    if (!isClientMounted) {
+      return {
+        key: "hydrating",
+        initialForm: baseForm,
+        initialStep: 1,
+        initialDraftId: null,
+        initialPhotos: [],
+      };
+    }
 
     if (isEditMode && editDetailQuery.data) {
       return {
@@ -891,6 +1016,25 @@ export const PortalPostProperty = ({
       }
     }
 
+    if (!isEditMode && !resumeDraftId) {
+      const autosaved = loadAutosavedPostProperty();
+      if (autosaved) {
+        const step =
+          typeof autosaved.currentStep === "number" &&
+          autosaved.currentStep >= 1 &&
+          autosaved.currentStep <= 7
+            ? autosaved.currentStep
+            : 1;
+        return {
+          key: `autosave-${autosaved.draftId ?? "active"}`,
+          initialForm: mapDraftToFormState(autosaved),
+          initialStep: step,
+          initialDraftId: autosaved.draftId ?? null,
+          initialPhotos: [],
+        };
+      }
+    }
+
     return {
       key: isEditMode ? `edit-empty-${editId}` : "new-property",
       initialForm: baseForm,
@@ -898,10 +1042,10 @@ export const PortalPostProperty = ({
       initialDraftId: resumeDraftId,
       initialPhotos: [],
     };
-  }, [isEditMode, editId, editDetailQuery.data, editDetailQuery.dataUpdatedAt, resumeDraftId]);
+  }, [isClientMounted, isEditMode, editId, editDetailQuery.data, editDetailQuery.dataUpdatedAt, resumeDraftId]);
 
-  if (isEditMode && editDetailQuery.isLoading) {
-    return <PageLoader label="Loading property details..." />;
+  if (!isClientMounted || (isEditMode && editDetailQuery.isLoading)) {
+    return <PageLoader label="Loading property form..." />;
   }
 
   return (

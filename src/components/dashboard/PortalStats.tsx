@@ -4,45 +4,47 @@ import Image from "next/image";
 
 interface PortalStatsProps {
   activeProperties?: number;
+  totalProperties?: number;
   followers?: number;
   newLeads?: number;
-  propertyViews?: string;
-  siteVisits?: string;
+  propertyViews?: number | string;
+  siteVisits?: number | string;
   isLoading?: boolean;
 }
 
 export const PortalStats = ({
   activeProperties,
+  totalProperties,
   followers,
   newLeads,
-  propertyViews = "12.4K",
-  siteVisits = "12.4K",
+  propertyViews,
+  siteVisits,
   isLoading = false,
 }: PortalStatsProps) => {
   const stats = [
     {
       label: "Active Properties",
-      value: activeProperties,
+      value: activeProperties ?? 0,
       iconSrc: "/icon/status/active-properties.svg",
     },
     {
       label: "Followers",
-      value: followers,
+      value: followers ?? 0,
       iconSrc: "/icon/status/followers.svg",
     },
     {
       label: "New Leads",
-      value: newLeads,
+      value: newLeads ?? 0,
       iconSrc: "/icon/status/new-leads.svg",
     },
     {
-      label: "Property View",
-      value: propertyViews,
+      label: propertyViews !== undefined ? "Property Views" : "Total Properties",
+      value: propertyViews ?? totalProperties ?? 0,
       iconSrc: "/icon/status/property-view.svg",
     },
     {
       label: "Site Visits",
-      value: siteVisits,
+      value: siteVisits ?? 0,
       iconSrc: "/icon/status/site-visits.svg",
     },
   ];
@@ -66,7 +68,7 @@ export const PortalStats = ({
           </div>
 
           <div className="min-w-0">
-            {isLoading && idx < 3 ? (
+            {isLoading ? (
               <div className="h-6 w-12 animate-pulse rounded-md bg-slate-100" />
             ) : (
               <h3 className="text-[22px] sm:text-[24px] font-bold text-[#0B132B] leading-none tracking-tight">

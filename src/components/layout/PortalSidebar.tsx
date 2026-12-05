@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -85,7 +85,7 @@ const SIDEBAR_MENU: MenuItem[] = [
       {
         id: "health-score",
         label: "Health Score",
-        href: "/property/health-score/The%20terraces%20at%20max%20estate%20361",
+        href: "/property/health-score",
         icon: "/icon/sidebar/health-score.svg",
       },
     ],
@@ -266,29 +266,20 @@ export const PortalSidebar = ({
   // ACCORDION STATE
   // ---------------------------------------------------
 
-  const [openMenu, setOpenMenu] = useState<string | null>(() => {
-    if (normalizedPathname.startsWith("/crm")) return "crm";
-
-    if (
-      normalizedPathname.startsWith("/property") ||
+  const routeMenu = normalizedPathname.startsWith("/crm")
+    ? "crm"
+    : normalizedPathname.startsWith("/property") ||
       normalizedPathname === "/projects"
-    ) {
-      return "properties";
-    }
+    ? "properties"
+    : null;
 
-    return null;
-  });
+  const [manualToggle, setManualToggle] = useState<{
+    path: string;
+    menu: string | null;
+  } | null>(null);
 
-  useEffect(() => {
-    if (normalizedPathname.startsWith("/crm")) {
-      setOpenMenu("crm");
-    } else if (
-      normalizedPathname.startsWith("/property") ||
-      normalizedPathname === "/projects"
-    ) {
-      setOpenMenu("properties");
-    }
-  }, [normalizedPathname]);
+  const openMenu =
+    manualToggle?.path === normalizedPathname ? manualToggle.menu : routeMenu;
 
   // ---------------------------------------------------
   // USER
@@ -450,10 +441,7 @@ export const PortalSidebar = ({
   // RECURSIVE MENU RENDERER
   // ---------------------------------------------------
 
-  const renderMenu = (
-    items: MenuItem[],
-    level = 0
-  ): React.ReactNode => {
+  const renderMenu = (items: MenuItem[]): React.ReactNode => {
     return items.map((item) => {
       const hasChildren = !!item.children?.length;
 
@@ -478,9 +466,10 @@ export const PortalSidebar = ({
             title={collapsed ? item.label : undefined}
             onClick={() => {
               if (hasChildren) {
-                setOpenMenu((prev) =>
-                  prev === item.id ? null : item.id
-                );
+                setManualToggle({
+                  path: normalizedPathname,
+                  menu: openMenu === item.id ? null : item.id,
+                });
                 return;
               }
 

@@ -1,61 +1,106 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
-import { Download, MapPin, PlusCircle, X } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Building2, Loader2, MapPin, PlusCircle, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/components/auth/Can";
+import { useMyProperties } from "@/lib/features/property/useProperties";
+import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
+import { usePermissions } from "@/lib/auth/usePermissions";
+import { getScopedPortalPath } from "@/lib/auth/access-control";
 import type { ProjectItem } from "../types";
 
-const INITIAL_PROJECTS: ProjectItem[] = [
-  {
-    id: "proj-1",
-    name: "ATS Knightsbridge",
-    developer: "ATS Infrastructure",
-    location: "Sector 124, Noida",
-    priceRange: "₹ 8.5 Cr - 15.0 Cr",
-    totalUnits: 215,
-    soldUnits: 176,
-    launchDate: "Jan 2024",
-    possession: "Dec 2026",
-    status: "Under Construction",
-    image: "/images/properties/terraces-max-estate-clean.png",
-  },
-  {
-    id: "proj-2",
-    name: "Max Estate 361",
-    developer: "Max Estates",
-    location: "Sector 128, Noida",
-    priceRange: "₹ 4.2 Cr - 9.8 Cr",
-    totalUnits: 140,
-    soldUnits: 90,
-    launchDate: "Mar 2024",
-    possession: "Oct 2027",
-    status: "Newly Launched",
-    image: "/images/properties/max-estate-tower-figma.jpg",
-  },
-  {
-    id: "proj-3",
-    name: "Ambr Magnolia",
-    developer: "Ambr Group",
-    location: "Sector 150, Noida",
-    priceRange: "₹ 1.8 Cr - 3.5 Cr",
-    totalUnits: 320,
-    soldUnits: 291,
-    launchDate: "Aug 2023",
-    possession: "Mar 2025",
-    status: "Near Completion",
-    image: "/images/properties/ambr-aspire-figma.jpg",
-  },
-];
-
 export function PropertiesProjectsTab() {
-  const [projectsList, setProjectsList] = useState<ProjectItem[]>(INITIAL_PROJECTS);
+  const pathname = usePathname();
+  const { userScope } = usePermissions();
+  const { data: myProperties = [], isLoading } = useMyProperties();
+
+  const [customProjects, setCustomProjects] = useState<ProjectItem[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newLoc, setNewLoc] = useState("");
   const [newPrice, setNewPrice] = useState("");
   const [newUnits, setNewUnits] = useState("");
+
+  const addNewPropertyHref = getScopedPortalPath(pathname, userScope, "/property/add-new");
+  const propertiesHref = getScopedPortalPath(pathname, userScope, "/property");
+
+  const derivedProjects = useMemo<ProjectItem[]>(() => {
+    const groups = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        location: string;
+        prices: number[];
+        total: number;
+        sold: number;
+        status: string;
+        image: string;
+      }
+    >();
+
+    for (const p of myProperties) {
+      const key = (p.title || "Property").trim();
+      const existing = groups.get(key);
+      const priceNum =
+        p.minPrice !== undefined && p.minPrice !== null ? Number(p.minPrice) : NaN;
+      const isSold = p.propertyStatus === "SOLD" || p.propertyStatus === "RENTED";
+      const imgUrl =
+        p.featuredImage ||
+        p.variant?.images?.[0]?.url ||
+        p.variants?.[0]?.images?.[0]?.url ||
+        "/images/properties/tower-popular-figma.jpg";
+      const loc = [p.addressLine, p.city].filter(Boolean).join(", ") || "Location listed";
+
+      if (existing) {
+        existing.total += 1;
+        if (isSold) existing.sold += 1;
+        if (!Number.isNaN(priceNum) && priceNum > 0) existing.prices.push(priceNum);
+      } else {
+        groups.set(key, {
+          id: p.id,
+          name: key,
+          location: loc,
+          prices: !Number.isNaN(priceNum) && priceNum > 0 ? [priceNum] : [],
+          total: 1,
+          sold: isSold ? 1 : 0,
+          status: p.propertyStatus || "ACTIVE",
+          image: imgUrl,
+        });
+      }
+    }
+
+    const fromProperties: ProjectItem[] = Array.from(groups.values()).map((g) => {
+      const minP = g.prices.length ? Math.min(...g.prices) : 0;
+      const maxP = g.prices.length ? Math.max(...g.prices) : 0;
+      const priceRange =
+        minP > 0
+          ? minP === maxP
+            ? formatPriceInr(minP)
+            : `${formatPriceInr(minP)} - ${formatPriceInr(maxP)}`
+          : "Price on request";
+
+      return {
+        id: g.id,
+        name: g.name,
+        developer: "Listed Inventory",
+        location: g.location,
+        priceRange,
+        totalUnits: g.total,
+        soldUnits: g.sold,
+        launchDate: "Active",
+        possession: "Listed",
+        status: g.status,
+        image: g.image,
+      };
+    });
+
+    return [...customProjects, ...fromProperties];
+  }, [customProjects, myProperties]);
 
   const handleAddProject = (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,24 +112,24 @@ export function PropertiesProjectsTab() {
     const created: ProjectItem = {
       id: `proj-${Date.now()}`,
       name: newName.trim(),
-      developer: "Roofin Developer Partner",
-      location: newLoc.trim() || "Noida Extension",
-      priceRange: newPrice.trim() || "₹ 1.2 Cr - 2.5 Cr",
-      totalUnits: Number(newUnits) || 100,
+      developer: "Partner Project",
+      location: newLoc.trim() || "City not specified",
+      priceRange: newPrice.trim() || "Price on request",
+      totalUnits: Number(newUnits) || 1,
       soldUnits: 0,
       launchDate: "Current Quarter",
-      possession: "2027",
-      status: "Newly Launched",
-      image: "/images/properties/terraces-max-estate-clean.png",
+      possession: "Upcoming",
+      status: "PLANNED",
+      image: "/images/properties/tower-popular-figma.jpg",
     };
 
-    setProjectsList((prev) => [created, ...prev]);
+    setCustomProjects((prev) => [created, ...prev]);
     setIsModalOpen(false);
     setNewName("");
     setNewLoc("");
     setNewPrice("");
     setNewUnits("");
-    toast.success("New Project added successfully!");
+    toast.success("Project added to current view. Post units under this project name to sync with backend.");
   };
 
   return (
@@ -92,103 +137,119 @@ export function PropertiesProjectsTab() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 className="text-[20px] font-bold text-[#0B132B]">
-            Active Development Projects ({projectsList.length})
+            Projects &amp; Societies ({derivedProjects.length})
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Manage residential towers, commercial layouts, unit inventory, and construction milestones
+            Automatically grouped from your posted properties by society/project name
           </p>
         </div>
 
         <Can action="property.create">
-          <button
-            type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="px-5 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-2 shadow-sm cursor-pointer transition-all active:scale-98"
-          >
-            <PlusCircle size={15} />
-            <span>Add New Project</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href={addNewPropertyHref}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-2 transition-colors"
+            >
+              <PlusCircle size={15} />
+              <span>Post Unit</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(true)}
+              className="px-5 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-2 shadow-sm cursor-pointer transition-all active:scale-98"
+            >
+              <PlusCircle size={15} />
+              <span>Add Project Group</span>
+            </button>
+          </div>
         </Can>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {projectsList.map((proj) => {
-          const percentSold =
-            proj.totalUnits > 0 ? Math.round((proj.soldUnits / proj.totalUnits) * 100) : 0;
-          return (
-            <div
-              key={proj.id}
-              className="rounded-xl border border-slate-200/80 bg-white p-4 hover:shadow-md transition-all flex flex-col justify-between"
-            >
-              <div>
-                <div className="relative w-full h-36 rounded-xl overflow-hidden bg-slate-100 mb-3 border border-slate-200/60">
-                  <Image
-                    src={proj.image}
-                    alt={proj.name}
-                    fill
-                    sizes="(max-width: 768px) 100vw, 33vw"
-                    className="object-cover"
-                  />
-                  <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/90 text-[#1865F2] shadow-xs backdrop-blur-sm">
-                    {proj.status}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-[15px] font-bold text-[#0B132B] truncate">{proj.name}</h4>
-                  <span className="text-[13px] font-extrabold text-[#1865F2] shrink-0">
-                    {proj.priceRange}
-                  </span>
-                </div>
-
-                <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-1">
-                  <MapPin size={13} className="text-slate-400" />
-                  <span>{proj.location}</span>
-                </p>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="text-slate-500">Inventory Sold</span>
-                    <span className="text-[#0B132B]">
-                      {proj.soldUnits} / {proj.totalUnits} Units ({percentSold}%)
+      {isLoading ? (
+        <div className="py-14 flex items-center justify-center gap-2 text-xs text-slate-500">
+          <Loader2 size={18} className="animate-spin text-[#1865F2]" />
+          <span>Loading your projects...</span>
+        </div>
+      ) : derivedProjects.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/40 p-10 text-center space-y-3">
+          <Building2 size={32} className="mx-auto text-slate-300" />
+          <h4 className="text-sm font-bold text-[#0B132B]">No projects or societies yet</h4>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            Post a property with a Society / Project Name and it will appear grouped here automatically.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {derivedProjects.map((proj) => {
+            const percentSold =
+              proj.totalUnits > 0 ? Math.round((proj.soldUnits / proj.totalUnits) * 100) : 0;
+            return (
+              <div
+                key={proj.id}
+                className="rounded-xl border border-slate-200/80 bg-white p-4 hover:shadow-md transition-all flex flex-col justify-between"
+              >
+                <div>
+                  <div className="relative w-full h-36 rounded-xl overflow-hidden bg-slate-100 mb-3 border border-slate-200/60">
+                    <Image
+                      src={proj.image}
+                      alt={proj.name}
+                      fill
+                      sizes="(max-width: 768px) 100vw, 33vw"
+                      className="object-cover"
+                      unoptimized
+                    />
+                    <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/90 text-[#1865F2] shadow-xs backdrop-blur-sm">
+                      {proj.status}
                     </span>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-blue-500 to-[#1865F2] rounded-full"
-                      style={{ width: `${percentSold}%` }}
-                    />
+
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-[15px] font-bold text-[#0B132B] truncate">{proj.name}</h4>
+                    <span className="text-[13px] font-extrabold text-[#1865F2] shrink-0">
+                      {proj.priceRange}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-1">
+                    <MapPin size={13} className="text-slate-400 shrink-0" />
+                    <span className="truncate">{proj.location}</span>
+                  </p>
+
+                  <div className="mt-4 pt-3 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-semibold">
+                      <span className="text-slate-500">Closed / Sold Units</span>
+                      <span className="text-[#0B132B]">
+                        {proj.soldUnits} / {proj.totalUnits} Listed ({percentSold}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-blue-500 to-[#1865F2] rounded-full"
+                        style={{ width: `${percentSold}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => toast.success(`Opening inventory for ${proj.name}`)}
-                  className="flex-1 py-2 rounded-xl bg-[#EAF2FF] hover:bg-blue-100 text-[#1865F2] text-xs font-bold transition-colors cursor-pointer text-center"
-                >
-                  Manage Units
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toast.success("Downloading Project Brochure PDF...")}
-                  className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
-                  title="Brochure"
-                >
-                  <Download size={15} />
-                </button>
+                <div className="mt-4 pt-3 border-t border-slate-100">
+                  <Link
+                    href={propertiesHref}
+                    className="block w-full py-2 rounded-xl bg-[#EAF2FF] hover:bg-blue-100 text-[#1865F2] text-xs font-bold transition-colors text-center"
+                  >
+                    Manage Listings
+                  </Link>
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-lg font-bold text-[#0B132B]">Add New Project</h3>
+              <h3 className="text-lg font-bold text-[#0B132B]">Add Project Group</h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -203,7 +264,7 @@ export function PropertiesProjectsTab() {
                 <label className="block font-semibold text-slate-700 mb-1">Project Name *</label>
                 <input
                   type="text"
-                  placeholder="e.g. ATS Knightsbridge Phase 2"
+                  placeholder="e.g. Green Valley Residences"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1865F2]"
@@ -212,7 +273,7 @@ export function PropertiesProjectsTab() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Locality / Sector</label>
+                <label className="block font-semibold text-slate-700 mb-1">Locality / City</label>
                 <input
                   type="text"
                   placeholder="e.g. Sector 128, Noida"
@@ -227,17 +288,17 @@ export function PropertiesProjectsTab() {
                   <label className="block font-semibold text-slate-700 mb-1">Price Range</label>
                   <input
                     type="text"
-                    placeholder="e.g. ₹ 2 Cr - 4 Cr"
+                    placeholder="e.g. ₹ 1.2 Cr - 2.5 Cr"
                     value={newPrice}
                     onChange={(e) => setNewPrice(e.target.value)}
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1865F2]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Total Units</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Planned Units</label>
                   <input
                     type="number"
-                    placeholder="e.g. 150"
+                    placeholder="e.g. 50"
                     value={newUnits}
                     onChange={(e) => setNewUnits(e.target.value)}
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1865F2]"
