@@ -2,6 +2,11 @@
 
 import Image from "next/image";
 import { Briefcase, Camera, ChevronRight, Edit3, MapPin, Users } from "lucide-react";
+import {
+  DEFAULT_AVATAR_URL,
+  isUnoptimizedAccountImage,
+  resolveSafeAccountImage,
+} from "../helpers";
 import type { AccountProfileForm, AccountTabId } from "../types";
 
 interface MyProfileOverviewTabProps {
@@ -68,6 +73,7 @@ export function MyProfileOverviewTab({
   onTriggerAvatarUpload,
 }: MyProfileOverviewTabProps) {
   const locationText = [form.city, form.stateName].filter(Boolean).join(", ") || "Location not set";
+  const avatarSrc = resolveSafeAccountImage(form.avatarUrl, DEFAULT_AVATAR_URL);
 
   return (
     <div className="space-y-6">
@@ -77,10 +83,10 @@ export function MyProfileOverviewTab({
           <div className="relative w-24 h-24 rounded-full shrink-0">
             <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-slate-100 shadow-xs relative bg-slate-100">
               <Image
-                src={form.avatarUrl || "/broker/jitender_singh_figma.jpg"}
+                src={avatarSrc}
                 alt={form.fullName || "User Avatar"}
                 fill
-                unoptimized={form.avatarUrl.startsWith("blob:")}
+                unoptimized={isUnoptimizedAccountImage(avatarSrc)}
                 sizes="96px"
                 className="object-cover"
               />

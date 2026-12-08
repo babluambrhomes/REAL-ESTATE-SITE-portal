@@ -8,9 +8,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronRight, Users } from "lucide-react";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { clearAuth } from "@/store/slice/authSlice";
-import { resetWorkspace } from "@/store/slice/workspaceSlice";
-import { clearPortalNavigationHistory } from "@/lib/auth/access-control";
+import { NAV_PERMISSIONS } from "@/lib/auth/access-control";
+import { logoutPortalSession } from "@/lib/features/auth/authMutations";
 import { usePermissions } from "@/lib/auth/usePermissions";
 
 // =====================================================
@@ -175,11 +174,7 @@ const SIDEBAR_MENU: MenuItem[] = [
     id: "team",
     label: "Team",
     href: "/team",
-    permission: [
-      "member.invite",
-      "member.update",
-      "role.manage",
-    ],
+    permission: NAV_PERMISSIONS.team,
   },
 
   {
@@ -235,7 +230,7 @@ export const PortalSidebar = ({
 
   const dispatch = useAppDispatch();
 
-  const { user } = useAppSelector((state) => state.auth);
+  const { user, accessToken } = useAppSelector((state) => state.auth);
   const { can, canAny, canPath, userScope, isOperations } = usePermissions();
 
   const scopePrefix =
@@ -409,9 +404,7 @@ export const PortalSidebar = ({
   // ---------------------------------------------------
 
   const handleLogout = () => {
-    clearPortalNavigationHistory();
-    dispatch(clearAuth());
-    dispatch(resetWorkspace());
+    logoutPortalSession(dispatch, accessToken);
     router.push("/login");
   };
 

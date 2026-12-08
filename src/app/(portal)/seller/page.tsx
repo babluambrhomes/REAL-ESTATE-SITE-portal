@@ -7,12 +7,14 @@ import { PortalCharts } from "@/components/dashboard/PortalCharts";
 import { PortalWidgets } from "@/components/dashboard/PortalWidgets";
 import { DashboardVerificationCard } from "@/components/dashboard/DashboardVerificationCard";
 import { useDashboardSummary } from "@/lib/features/dashboard/useDashboardSummary";
+import { usePermissions } from "@/lib/auth/usePermissions";
 import { crmApi } from "@/lib/features/crm/crmApi";
 import { useAppSelector } from "@/store/hooks";
 
 export default function SellerDashboardPage() {
   const router = useRouter();
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
+  const { can } = usePermissions();
   const {
     data,
     isLoading,
@@ -23,7 +25,7 @@ export default function SellerDashboardPage() {
 
   const { data: visitStats } = useQuery({
     queryKey: ["dashboard", "site-visit-stats", "seller"],
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && can("siteVisit.read"),
     queryFn: async () => {
       const res = await crmApi.getSellerSiteVisitStats();
       return res?.data ?? {};

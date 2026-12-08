@@ -189,7 +189,12 @@ export function buildCreatePropertyPayload(form: PostPropertyFormState): CreateP
     description: form.aboutDescription.trim(),
     transactionType: isRent ? "RENT" : "SALE",
     propertyType: form.selectedSubtype
-      ? form.selectedSubtype.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "")
+      ? form.selectedSubtype
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, "_")
+          .replace(/^_|_$/g, "")
       : "APARTMENT",
     propertyStatus: form.constructionStatus.toLowerCase().includes("ready")
       ? "READY_TO_MOVE"

@@ -6,16 +6,18 @@ import { Award, Sparkles, TrendingUp, Loader2 } from "lucide-react";
 import { useMyProperties } from "@/lib/features/property/useProperties";
 import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
 import { crmApi } from "@/lib/features/crm/crmApi";
+import { usePermissions } from "@/lib/auth/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 
 export default function PortalInsightsView() {
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const workspaceId = useAppSelector((s) => s.workspace.selectedWorkspaceId);
+  const { can } = usePermissions();
 
   const { data: properties = [], isLoading: propsLoading } = useMyProperties();
   const { data: enqStats } = useQuery({
     queryKey: ["insights", "enquiry-stats", workspaceId ?? "individual"],
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && can("lead.read"),
     queryFn: async () => {
       const res = await crmApi.getEnquiryStats();
       return res?.data ?? {};
@@ -68,7 +70,7 @@ export default function PortalInsightsView() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-[22px] font-bold text-[#0B132B]">
-            Portfolio Intelligence &amp; Insights
+            Portfolio Intelligence & Insights
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Live quality benchmarks and pricing overview calculated from your active listings

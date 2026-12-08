@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePermissions } from "@/lib/auth/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 import type { CreatePropertyInput, PortalPropertyRecord } from "@/types";
 import { dashboardSummaryKey } from "../dashboard/useDashboardSummary";
@@ -16,10 +17,11 @@ export const propertyDetailKey = (workspaceId: string | null | undefined, id: st
 export function useMyProperties() {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const workspaceId = useAppSelector((state) => state.workspace.selectedWorkspaceId);
+  const { can, isOperations } = usePermissions();
 
   return useQuery<PortalPropertyRecord[], Error>({
     queryKey: myPropertiesKey(workspaceId),
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && !isOperations && can("property.read"),
     queryFn: async () => {
       const res = await propertyApi.getMyProperties();
       const raw = res?.data;
@@ -34,11 +36,12 @@ export function useMyProperties() {
 export function usePropertyDetail(propertyId?: string | null) {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const workspaceId = useAppSelector((state) => state.workspace.selectedWorkspaceId);
+  const { canAny } = usePermissions();
   const isValidId = Boolean(propertyId && propertyApi.isUUID(propertyId));
 
   return useQuery<PortalPropertyRecord, Error>({
     queryKey: propertyDetailKey(workspaceId, propertyId ?? ""),
-    enabled: isAuthenticated && isValidId,
+    enabled: isAuthenticated && isValidId && canAny(["property.read", "property.update"]),
     queryFn: async () => {
       const res = await propertyApi.getMyProperty(propertyId as string);
       if (!res?.data) {

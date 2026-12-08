@@ -17,8 +17,10 @@ import { ACCOUNT_STEPPER } from "@/components/account/constants";
 import {
   buildInitialAccountForm,
   computeProfileCompletionPercent,
+  DEFAULT_AVATAR_URL,
   extractAccountApiError,
   isAccountTabId,
+  resolveSafeAccountImage,
   saveStoredAccountDraft,
 } from "@/components/account/helpers";
 import { BusinessInfoTab } from "@/components/account/tabs/BusinessInfoTab";
@@ -157,7 +159,10 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
       if (updatedUser) {
         dispatch(updateUser(updatedUser));
         if (updatedUser.person?.avatarUrl) {
-          updateFormField("avatarUrl", updatedUser.person.avatarUrl);
+          updateFormField(
+            "avatarUrl",
+            resolveSafeAccountImage(updatedUser.person.avatarUrl, DEFAULT_AVATAR_URL)
+          );
         }
       }
       toast.success("Profile photo updated!");
@@ -167,7 +172,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
   };
 
   const handleRemoveAvatar = () => {
-    updateFormField("avatarUrl", "/broker/jitender_singh_figma.jpg");
+    updateFormField("avatarUrl", DEFAULT_AVATAR_URL);
     toast.success("Profile photo reset");
   };
 
@@ -363,6 +368,7 @@ function AccountSettingsInner() {
   const user = useAppSelector((state) => state.auth.user);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const workspaceId = useAppSelector((state) => state.workspace.selectedWorkspaceId);
+  const { can } = usePermissions();
 
   const paramTab = searchParams.get("tab");
   const initialTab: AccountTabId = isAccountTabId(paramTab) ? paramTab : "my-profile";
@@ -370,7 +376,7 @@ function AccountSettingsInner() {
 
   const sellerProfileQuery = useQuery<SellerProfile | null>({
     queryKey: ["seller", "me", workspaceId ?? "individual"],
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && can("sellerProfile.read"),
     queryFn: async () => {
       try {
         const res = await sellerApi.getMyProfile();

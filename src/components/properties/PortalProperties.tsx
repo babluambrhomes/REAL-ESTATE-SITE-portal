@@ -49,7 +49,14 @@ export const PortalProperties = ({
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [previewProperty, setPreviewProperty] = useState<PropertyListItem | null>(null);
 
-  const activeNavTab = selectedNavTab ?? initialNavTab ?? "my-properties";
+  const isTabAllowed = (tabId: string) => {
+    if (tabId === "leads") return can("lead.read");
+    if (tabId === "site-visits") return can("siteVisit.read");
+    return true;
+  };
+
+  const candidateTab = selectedNavTab ?? initialNavTab ?? "my-properties";
+  const activeNavTab = isTabAllowed(candidateTab) ? candidateTab : "my-properties";
 
   const handleOpenPreview = (prop: PropertyListItem) => {
     setPreviewProperty(prop);
@@ -61,13 +68,7 @@ export const PortalProperties = ({
       {/* Horizontal Navigation Tabs Strip */}
       <div className="border-b border-slate-200 px-6 pt-3 flex items-center gap-7 overflow-x-auto no-scrollbar">
         {NAV_TABS.map((tab) => {
-          const tabAllowed =
-            tab.id === "leads"
-              ? can("lead.read")
-              : tab.id === "site-visits"
-                ? can("siteVisit.read")
-                : true;
-          if (!tabAllowed) return null;
+          if (!isTabAllowed(tab.id)) return null;
 
           const isActive = activeNavTab === tab.id;
           return (

@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { Calendar, TrendingUp } from "lucide-react";
 import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
+import { usePermissions } from "@/lib/auth/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 
 interface PortalChartsProps {
@@ -31,10 +32,11 @@ export const PortalCharts = ({ totalLeads, newLeads }: PortalChartsProps) => {
   const [timeRange, setTimeRange] = useState("Last 30 Days");
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const workspaceId = useAppSelector((s) => s.workspace.selectedWorkspaceId);
+  const { can, isOperations } = usePermissions();
 
   const { data: leadsData } = useQuery({
     queryKey: ["dashboard", "leads-chart", workspaceId ?? "individual"],
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && !isOperations && can("lead.read"),
     queryFn: async () => {
       const [enqRes, statsRes] = await Promise.allSettled([
         crmApi.getEnquiries({ limit: 100 }),

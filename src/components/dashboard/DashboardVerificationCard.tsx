@@ -62,8 +62,9 @@ export function DashboardVerificationCard({
 }: DashboardVerificationCardProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { userScope } = usePermissions();
+  const { can, userScope, isOperations } = usePermissions();
   const accountPath = getScopedPortalPath(pathname, userScope, "/account");
+  const canOpenAccount = !isOperations && can("sellerProfile.read");
 
   if (isError && !data) {
     return (
@@ -229,14 +230,16 @@ export function DashboardVerificationCard({
                 ? `${profileMissing.length} items pending: ${profileMissing.slice(0, 3).join(", ")}${profileMissing.length > 3 ? ", ..." : ""}`
                 : "Your profile is complete."}
           </p>
-          <button
-            type="button"
-            onClick={() => router.push(accountPath)}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#1865F2] hover:underline cursor-pointer"
-          >
-            Complete Now
-            <ArrowRight size={12} />
-          </button>
+          {canOpenAccount && (
+            <button
+              type="button"
+              onClick={() => router.push(accountPath)}
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#1865F2] hover:underline cursor-pointer"
+            >
+              Complete Now
+              <ArrowRight size={12} />
+            </button>
+          )}
         </div>
       </div>
 

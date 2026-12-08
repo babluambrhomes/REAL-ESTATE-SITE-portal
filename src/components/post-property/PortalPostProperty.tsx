@@ -173,6 +173,7 @@ function PostPropertyWizard({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [showHelpGuide, setShowHelpGuide] = useState(false);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(() => initialDraftId);
+  const [createdPropertyId, setCreatedPropertyId] = useState<string | null>(null);
 
   const [uploadedPhotos, setUploadedPhotos] = useState<UploadedPhotoItem[]>(() => initialPhotos);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string>(
@@ -515,9 +516,14 @@ function PostPropertyWizard({
       const response =
         isEditMode && editId
           ? await updateProperty.mutateAsync({ id: editId, payload })
-          : await createProperty.mutateAsync(payload);
+          : createdPropertyId
+            ? { data: { id: createdPropertyId } }
+            : await createProperty.mutateAsync(payload);
 
-      const savedPropertyId = response?.data?.id || editId;
+      const savedPropertyId = response?.data?.id || editId || createdPropertyId;
+      if (!editId && savedPropertyId && !createdPropertyId) {
+        setCreatedPropertyId(savedPropertyId);
+      }
       const filesToUpload = uploadedPhotos.filter((photo) => Boolean(photo.file));
 
       if (savedPropertyId && filesToUpload.length > 0) {
@@ -528,8 +534,16 @@ function PostPropertyWizard({
 
         try {
           await uploadImages.mutateAsync({ propertyId: savedPropertyId, formData });
-        } catch {
-          toast.error("Property saved, but some images could not be uploaded.");
+        } catch (uploadErr: unknown) {
+          const uploadErrorInfo = extractApiError(uploadErr);
+          setSubmitError({
+            status: uploadErrorInfo.status,
+            message: `Property saved, but image upload failed (${uploadErrorInfo.message}). Click Retry / ${
+              isEditMode ? "Update" : "Publish"
+            } to retry uploading photos without creating a duplicate listing.`,
+          });
+          toast.error("Property saved, but images could not be uploaded.");
+          return;
         }
       }
 
@@ -538,6 +552,7 @@ function PostPropertyWizard({
         setActiveDraftId(null);
       }
       clearAutosavedPostProperty();
+      setCreatedPropertyId(null);
 
       toast.success(
         isEditMode
@@ -570,6 +585,7 @@ function PostPropertyWizard({
     setIsSubmitted(false);
     setCurrentStep(1);
     setActiveDraftId(null);
+    setCreatedPropertyId(null);
     if (isEditMode || draftParam) {
       router.replace(pathname);
     }

@@ -3,9 +3,16 @@ export interface WorkspaceRole {
   name: string;
 }
 
+export type WorkspaceType =
+  | "INDIVIDUAL_SELLER"
+  | "INDIVIDUAL"
+  | "ORGANIZATION"
+  | "OPERATIONS"
+  | "PLATFORM";
+
 export interface Workspace {
   id: string;
-  type: "INDIVIDUAL_SELLER" | "ORGANIZATION";
+  type: WorkspaceType;
   label: string;
   organizationId: string | null;
   sellerId: string;

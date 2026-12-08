@@ -4,15 +4,17 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
+import { usePermissions } from "@/lib/auth/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 
 export default function PortalAudience() {
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const workspaceId = useAppSelector((s) => s.workspace.selectedWorkspaceId);
+  const { can } = usePermissions();
 
   const { data: enquiries = [], isLoading } = useQuery<ApiEnquiry[]>({
     queryKey: ["audience", "enquiries", workspaceId ?? "individual"],
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && can("lead.read"),
     queryFn: async () => {
       const res = await crmApi.getEnquiries({ limit: 100 });
       const raw = res?.data;

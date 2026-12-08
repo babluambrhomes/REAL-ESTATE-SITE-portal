@@ -42,7 +42,12 @@ export const AuthInitializer = () => {
       .getWorkspaces()
       .then((res) => {
         if (isMounted && res.data) {
-          dispatch(hydrateWorkspaces({ workspaces: res.data.workspaces }));
+          dispatch(
+            hydrateWorkspaces({
+              workspaces: res.data.workspaces,
+              activeWorkspaceId: res.data.activeWorkspaceId ?? null,
+            })
+          );
         }
       })
       .catch((err) => {

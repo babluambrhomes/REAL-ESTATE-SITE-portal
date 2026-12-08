@@ -4,11 +4,9 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Home, LogOut, ShieldAlert } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { clearAuth } from "@/store/slice/authSlice";
-import { resetWorkspace } from "@/store/slice/workspaceSlice";
+import { logoutPortalSession } from "@/lib/features/auth/authMutations";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import {
-  clearPortalNavigationHistory,
   getLastAllowedPortalPath,
   getLastPortalHomePath,
   getScopeHomePath,
@@ -18,6 +16,7 @@ export default function UnauthorizedPage() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  const accessToken = useAppSelector((state) => state.auth.accessToken);
   const { userScope, canPath, isReady } = usePermissions();
 
   const resolveHomePath = (): string | null => {
@@ -79,9 +78,7 @@ export default function UnauthorizedPage() {
   };
 
   const handleLogout = () => {
-    clearPortalNavigationHistory();
-    dispatch(clearAuth());
-    dispatch(resetWorkspace());
+    logoutPortalSession(dispatch, accessToken);
     toast.success("Logged out successfully");
     router.replace("/login");
   };

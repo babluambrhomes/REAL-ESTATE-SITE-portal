@@ -97,7 +97,12 @@ export function VerifyOtpForm({
       authData?.refreshToken
     ) {
       dispatch(setAuth(authData));
-      dispatch(hydrateWorkspaces({ workspaces: authData.workspaces ?? [] }));
+      dispatch(
+        hydrateWorkspaces({
+          workspaces: authData.workspaces ?? [],
+          activeWorkspaceId: authData.activeWorkspaceId ?? null,
+        })
+      );
     }
 
     toast.success("Verified successfully");

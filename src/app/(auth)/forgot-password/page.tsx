@@ -89,8 +89,8 @@ export default function ForgotPasswordForm() {
           </div>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-2">
             <div className="space-y-1">
-              <label htmlFor="text" className="text-sm font-medium text-gray-900">
-                Email/mobile Number
+              <label htmlFor="email" className="text-sm font-medium text-gray-900">
+                Registered Email
               </label>
               <input
                 id="email"

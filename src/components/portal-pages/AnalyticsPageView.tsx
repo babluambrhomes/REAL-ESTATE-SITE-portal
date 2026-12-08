@@ -5,22 +5,27 @@ import { Building2, CheckCircle2, Calendar, Phone, Loader2 } from "lucide-react"
 import { useDashboardSummary } from "@/lib/features/dashboard/useDashboardSummary";
 import { useMyProperties } from "@/lib/features/property/useProperties";
 import { crmApi } from "@/lib/features/crm/crmApi";
+import { usePermissions } from "@/lib/auth/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 
 export default function PortalAnalyticsView() {
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const workspaceId = useAppSelector((s) => s.workspace.selectedWorkspaceId);
+  const { can } = usePermissions();
 
   const { data: summary, isLoading: summaryLoading } = useDashboardSummary();
   const { data: myProperties = [], isLoading: propsLoading } = useMyProperties();
 
+  const canReadLeads = can("lead.read");
+  const canReadVisits = can("siteVisit.read");
+
   const { data: crmStats, isLoading: statsLoading } = useQuery({
-    queryKey: ["analytics", "crm-stats", workspaceId ?? "individual"],
-    enabled: isAuthenticated,
+    queryKey: ["analytics", "crm-stats", workspaceId ?? "individual", canReadLeads, canReadVisits],
+    enabled: isAuthenticated && (canReadLeads || canReadVisits),
     queryFn: async () => {
       const [enqRes, visitRes] = await Promise.allSettled([
-        crmApi.getEnquiryStats(),
-        crmApi.getSellerSiteVisitStats(),
+        canReadLeads ? crmApi.getEnquiryStats() : Promise.resolve(null),
+        canReadVisits ? crmApi.getSellerSiteVisitStats() : Promise.resolve(null),
       ]);
       const enq = enqRes.status === "fulfilled" && enqRes.value?.data ? enqRes.value.data : {};
       const visits = visitRes.status === "fulfilled" && visitRes.value?.data ? visitRes.value.data : {};

@@ -16,6 +16,60 @@ const VALID_TABS: AccountTabId[] = [
   "security",
 ];
 
+export const DEFAULT_AVATAR_URL = "/broker/jitender_singh_figma.jpg";
+export const DEFAULT_COVER_URL = "/broker/bg_image.png";
+
+/**
+ * Validates and normalizes an account image URL so Next.js `<Image />` never crashes on malformed strings.
+ */
+export function resolveSafeAccountImage(
+  value: unknown,
+  fallback: string = DEFAULT_AVATAR_URL
+): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "null" || trimmed === "undefined") {
+    return fallback;
+  }
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("data:")
+  ) {
+    try {
+      new URL(trimmed);
+      return trimmed;
+    } catch {
+      return fallback;
+    }
+  }
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "";
+  if (apiUrl) {
+    try {
+      const origin = new URL(apiUrl).origin;
+      const candidate = `${origin}/${trimmed.replace(/^\/+/, "")}`;
+      new URL(candidate);
+      return candidate;
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
+}
+
+export function isUnoptimizedAccountImage(src: string): boolean {
+  return (
+    src.startsWith("blob:") ||
+    src.startsWith("data:") ||
+    src.startsWith("http://") ||
+    src.startsWith("https://")
+  );
+}
+
 export function isAccountTabId(value?: string | null): value is AccountTabId {
   return Boolean(value && VALID_TABS.includes(value as AccountTabId));
 }
@@ -33,7 +87,16 @@ export function loadStoredAccountDraft(): Partial<AccountProfileForm> {
 export function saveStoredAccountDraft(form: AccountProfileForm): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(ACCOUNT_DRAFT_STORAGE_KEY, JSON.stringify(form));
+    const sanitized: AccountProfileForm = {
+      ...form,
+      avatarUrl: form.avatarUrl.startsWith("blob:")
+        ? DEFAULT_AVATAR_URL
+        : resolveSafeAccountImage(form.avatarUrl, DEFAULT_AVATAR_URL),
+      coverPhoto: form.coverPhoto.startsWith("blob:")
+        ? DEFAULT_COVER_URL
+        : resolveSafeAccountImage(form.coverPhoto, DEFAULT_COVER_URL),
+    };
+    window.localStorage.setItem(ACCOUNT_DRAFT_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
     return;
   }
@@ -99,7 +162,10 @@ export function buildInitialAccountForm(
     city: stored.city || user?.person?.city || "",
     stateName: stored.stateName || "",
     pincode: stored.pincode || "",
-    avatarUrl: user?.person?.avatarUrl || stored.avatarUrl || "/broker/jitender_singh_figma.jpg",
+    avatarUrl: resolveSafeAccountImage(
+      user?.person?.avatarUrl || stored.avatarUrl,
+      DEFAULT_AVATAR_URL
+    ),
 
     agencyName: stored.agencyName || seller?.organization?.name || "",
     professionalType: stored.professionalType || "Independent Agent",
@@ -114,7 +180,7 @@ export function buildInitialAccountForm(
     officePincode: stored.officePincode || "",
     aboutBusiness: stored.aboutBusiness || user?.person?.bio || "",
 
-    coverPhoto: stored.coverPhoto || "/broker/bg_image.png",
+    coverPhoto: resolveSafeAccountImage(stored.coverPhoto, DEFAULT_COVER_URL),
     aboutPublicBusiness: stored.aboutPublicBusiness || user?.person?.bio || "",
     specializations: stored.specializations ?? ["Residential Sales", "Ready to Move"],
     languages: stored.languages ?? ["English", "Hindi"],

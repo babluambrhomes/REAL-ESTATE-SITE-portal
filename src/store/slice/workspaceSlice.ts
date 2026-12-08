@@ -62,15 +62,21 @@ const workspaceSlice = createSlice({
       if (!Array.isArray(workspaces)) return;
 
       state.workspaces = workspaces;
+      const requestedId = action.payload?.activeWorkspaceId;
       const isStillValid =
         state.selectedWorkspaceId &&
         workspaces.some((workspace: Workspace) => workspace.id === state.selectedWorkspaceId);
+      const isRequestedValid =
+        typeof requestedId === "string" &&
+        workspaces.some((workspace: Workspace) => workspace.id === requestedId);
 
       state.selectedWorkspaceId = isStillValid
         ? state.selectedWorkspaceId
-        : workspaces.length > 0
-          ? workspaces[0].id
-          : null;
+        : isRequestedValid
+          ? requestedId
+          : workspaces.length > 0
+            ? workspaces[0].id
+            : null;
       state.hydrated = true;
       persist(state);
     },

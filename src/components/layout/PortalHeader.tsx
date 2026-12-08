@@ -29,7 +29,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
   const [markedAllRead, setMarkedAllRead] = useState(false);
 
   const { data: dashboardSummary, isLoading: isSummaryLoading } = useDashboardSummary();
-  const { can, canAny, userScope } = usePermissions();
+  const { can, canAny, userScope, isOperations } = usePermissions();
   const profilePercentage = dashboardSummary?.profile.percentage;
 
   const crmHref = getScopedPortalPath(pathname, userScope, "/crm");
@@ -38,7 +38,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
 
   const { data: recentEnquiries = [] } = useQuery<ApiEnquiry[]>({
     queryKey: ["header", "recent-enquiries", workspaceId ?? "individual"],
-    enabled: isAuthenticated && can("lead.read"),
+    enabled: isAuthenticated && !isOperations && can("lead.read"),
     queryFn: async () => {
       const res = await crmApi.getEnquiries({ limit: 5 });
       const raw = res?.data;
@@ -81,34 +81,41 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
         <WorkspaceSwitcher />
 
         {/* Search Bar Input */}
-        <form
-          onSubmit={handleSearchSubmit}
-          className="relative flex items-center bg-white border border-slate-200 rounded-full pl-4 pr-1 py-1 shadow-2xs focus-within:border-[#1865F2] transition-colors w-full sm:w-[260px] lg:w-[200px]"
-        >
-          <input
-            type="text"
-            placeholder="Search Properties..."
-            value={searchVal}
-            onChange={(e) => setSearchVal(e.target.value)}
-            className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none bg-transparent"
-          />
-          <button
-            type="submit"
-            className="w-8 h-8 rounded-full bg-[#1865F2] hover:bg-blue-700 text-white flex items-center justify-center shrink-0 transition-colors shadow-xs cursor-pointer p-1.5"
+        {!isOperations && can("property.read") && (
+          <form
+            onSubmit={handleSearchSubmit}
+            className="relative flex items-center bg-white border border-slate-200 rounded-full pl-4 pr-1 py-1 shadow-2xs focus-within:border-[#1865F2] transition-colors w-full sm:w-[260px] lg:w-[200px]"
           >
-            <Image
-              src="/icon/dashboard/search-glass.svg"
-              alt="Search"
-              width={14}
-              height={14}
-              className="object-contain"
+            <input
+              type="text"
+              placeholder="Search Properties..."
+              value={searchVal}
+              onChange={(e) => setSearchVal(e.target.value)}
+              className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none bg-transparent"
             />
-          </button>
-        </form>
+            <button
+              type="submit"
+              className="w-8 h-8 rounded-full bg-[#1865F2] hover:bg-blue-700 text-white flex items-center justify-center shrink-0 transition-colors shadow-xs cursor-pointer p-1.5"
+            >
+              <Image
+                src="/icon/dashboard/search-glass.svg"
+                alt="Search"
+                width={14}
+                height={14}
+                className="object-contain"
+              />
+            </button>
+          </form>
+        )}
 
         {/* Enquiries / Messages Quick View */}
         <div
-          className={canAny(["buyerQuestion.read", "lead.read"]) ? "relative" : "hidden"}
+          className={
+            !isOperations &&
+            canAny(["commonQuestion.read", "buyerQuestion.read", "lead.read"])
+              ? "relative"
+              : "hidden"
+          }
         >
           <button
             type="button"
@@ -260,7 +267,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
         {/* Profile Completion Card */}
         <div
           className={
-            can("sellerProfile.read")
+            !isOperations && can("sellerProfile.read")
               ? "hidden lg:flex flex-col justify-center bg-white border border-slate-200 rounded-xl px-3.5 py-2 shadow-2xs min-w-[210px]"
               : "hidden"
           }

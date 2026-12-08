@@ -2,6 +2,11 @@
 
 import Image from "next/image";
 import { Camera, FileText, Mail, MapPin, Phone, Trash2, Upload, User } from "lucide-react";
+import {
+  DEFAULT_AVATAR_URL,
+  isUnoptimizedAccountImage,
+  resolveSafeAccountImage,
+} from "../helpers";
 import type { AccountProfileForm } from "../types";
 
 interface PersonalInfoTabProps {
@@ -27,6 +32,8 @@ export function PersonalInfoTab({
   onBack,
   onSaveAndContinue,
 }: PersonalInfoTabProps) {
+  const avatarSrc = resolveSafeAccountImage(form.avatarUrl, DEFAULT_AVATAR_URL);
+
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-2xs space-y-6">
@@ -44,10 +51,10 @@ export function PersonalInfoTab({
           <div className="relative w-20 h-20 rounded-full shrink-0">
             <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-slate-100 shadow-xs relative bg-slate-100">
               <Image
-                src={form.avatarUrl || "/broker/jitender_singh_figma.jpg"}
+                src={avatarSrc}
                 alt={form.fullName || "Profile"}
                 fill
-                unoptimized={form.avatarUrl.startsWith("blob:")}
+                unoptimized={isUnoptimizedAccountImage(avatarSrc)}
                 sizes="80px"
                 className="object-cover"
               />

@@ -14,6 +14,12 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import {
+  DEFAULT_AVATAR_URL,
+  DEFAULT_COVER_URL,
+  isUnoptimizedAccountImage,
+  resolveSafeAccountImage,
+} from "../helpers";
 import type { AccountProfileForm } from "../types";
 
 interface PublicProfileTabProps {
@@ -42,6 +48,8 @@ export function PublicProfileTab({
   const [previewSubTab, setPreviewSubTab] = useState("About");
 
   const displayName = form.fullName || "Your Name";
+  const avatarSrc = resolveSafeAccountImage(form.avatarUrl, DEFAULT_AVATAR_URL);
+  const coverSrc = resolveSafeAccountImage(form.coverPhoto, DEFAULT_COVER_URL);
   const operatingAreas = [form.primaryLocation, ...form.otherLocations]
     .map((item) => item.trim())
     .filter(Boolean);
@@ -314,10 +322,10 @@ export function PublicProfileTab({
             >
               <div className="relative h-28 sm:h-32 w-full bg-slate-100 overflow-hidden">
                 <Image
-                  src={form.coverPhoto || "/broker/bg_image.png"}
+                  src={coverSrc}
                   alt="Profile Cover"
                   fill
-                  unoptimized={form.coverPhoto.startsWith("blob:")}
+                  unoptimized={isUnoptimizedAccountImage(coverSrc)}
                   sizes="(max-width: 1024px) 100vw, 60vw"
                   className="object-cover"
                 />
@@ -328,10 +336,10 @@ export function PublicProfileTab({
                   <div className="flex items-end gap-3 min-w-0">
                     <div className="relative w-16 h-16 rounded-xl overflow-hidden border-2 border-white shadow-xs shrink-0 bg-white">
                       <Image
-                        src={form.avatarUrl || "/broker/jitender_singh_figma.jpg"}
+                        src={avatarSrc}
                         alt={displayName}
                         fill
-                        unoptimized={form.avatarUrl.startsWith("blob:")}
+                        unoptimized={isUnoptimizedAccountImage(avatarSrc)}
                         sizes="64px"
                         className="object-cover"
                       />

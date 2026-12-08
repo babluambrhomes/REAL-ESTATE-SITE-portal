@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { authApi } from "./authApi";
-import { setAuth, setRequiresOtp, setOtpState, setVerificationToken } from "@/store/slice/authSlice";
-import { hydrateWorkspaces } from "@/store/slice/workspaceSlice";
+import { clearPortalNavigationHistory } from "@/lib/auth/access-control";
+import { clearAuth, setAuth, setRequiresOtp, setOtpState, setVerificationToken } from "@/store/slice/authSlice";
+import { hydrateWorkspaces, resetWorkspace } from "@/store/slice/workspaceSlice";
 import { useAppDispatch } from "@/store/hooks";
 import type { AppDispatch } from "@/store/store";
 import type {
@@ -29,7 +30,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 type AuthResponse = AuthSuccessResponse | OtpSentResponse | RegisterOtpResponse;
 type OtpChallengeResponse = OtpSentResponse | RegisterOtpResponse;
 
-function isOtpChallenge(response: AuthResponse): response is OtpChallengeResponse {
+export function isOtpChallenge(response: AuthResponse): response is OtpChallengeResponse {
   const data = response.data as {
     verificationToken?: string | null;
     requiresOtp?: boolean;
@@ -43,7 +44,7 @@ function getVerificationToken(response: OtpChallengeResponse): string | null {
   return typeof token === "string" && token ? token : null;
 }
 
-function isAuthData(data: unknown): data is AuthData {
+export function isAuthData(data: unknown): data is AuthData {
   return Boolean(
     data &&
       typeof data === "object" &&
@@ -54,7 +55,22 @@ function isAuthData(data: unknown): data is AuthData {
 
 function applyAuth(dispatch: AppDispatch, data: AuthData) {
   dispatch(setAuth(data));
-  dispatch(hydrateWorkspaces({ workspaces: data.workspaces ?? [] }));
+  dispatch(
+    hydrateWorkspaces({
+      workspaces: data.workspaces ?? [],
+      activeWorkspaceId: data.activeWorkspaceId ?? null,
+    })
+  );
+}
+
+/**
+ * Revokes the backend session while the token is still attached, then clears client auth & workspace state.
+ */
+export function logoutPortalSession(dispatch: AppDispatch, accessToken?: string | null) {
+  void authApi.logout(accessToken).catch(() => {});
+  clearPortalNavigationHistory();
+  dispatch(clearAuth());
+  dispatch(resetWorkspace());
 }
 
 export function useLoginMutation() {
@@ -74,7 +90,7 @@ export function useLoginMutation() {
         dispatch(
           setOtpState({
             identifier,
-            purpose: "PHONE_VERIFICATION",
+            purpose: variables.phone ? "PHONE_VERIFICATION" : "EMAIL_VERIFICATION",
           })
         );
 

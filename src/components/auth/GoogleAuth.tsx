@@ -11,6 +11,7 @@ import { Loader2 } from "lucide-react";
 
 import type { GoogleAuthProps } from "@/types";
 import {
+  isAuthData,
   useLoginMutation,
   useRegisterMutation,
 } from "@/lib/features/auth/authMutations";
@@ -47,9 +48,11 @@ export function GoogleAuth({ AuthType }: GoogleAuthProps) {
             accessToken: idToken,
           },
           {
-            onSuccess: () => {
-              toast.success("Logged in successfully");
-              router.push("/");
+            onSuccess: (res) => {
+              if (isAuthData(res.data)) {
+                toast.success("Logged in successfully");
+                router.push("/");
+              }
             },
             onError: (err: unknown) => {
               const apiErr = err as { response?: { status?: number; data?: { message?: string } } };
@@ -66,9 +69,11 @@ export function GoogleAuth({ AuthType }: GoogleAuthProps) {
                     accessToken: idToken,
                   },
                   {
-                    onSuccess: () => {
-                      toast.success("Account created and logged in!");
-                      router.push("/");
+                    onSuccess: (regRes) => {
+                      if (isAuthData(regRes.data)) {
+                        toast.success("Account created and logged in!");
+                        router.push("/");
+                      }
                     },
                     onError: (regErr: unknown) => {
                       const e = regErr as { response?: { data?: { message?: string } } };
@@ -91,9 +96,11 @@ export function GoogleAuth({ AuthType }: GoogleAuthProps) {
             accessToken: idToken,
           },
           {
-            onSuccess: () => {
-              toast.success("Registered successfully");
-              router.push("/");
+            onSuccess: (res) => {
+              if (isAuthData(res.data)) {
+                toast.success("Registered successfully");
+                router.push("/");
+              }
             },
             onError: (err: unknown) => {
               const apiErr = err as { response?: { data?: { message?: string } } };

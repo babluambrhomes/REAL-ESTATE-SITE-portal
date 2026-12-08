@@ -45,13 +45,40 @@ export const apiClient = axios.create({
   },
 });
 
+type QueueItem = {
+  resolve: (token: string) => void;
+  reject: (error: unknown) => void;
+};
+
+let isRefreshing = false;
+let failedQueue: QueueItem[] = [];
+
+function processQueue(error: unknown, token: string | null = null) {
+  failedQueue.forEach((item) => {
+    if (error || !token) {
+      item.reject(error);
+    } else {
+      item.resolve(token);
+    }
+  });
+  failedQueue = [];
+}
+
+function setAuthorizationHeader(
+  headers: AxiosRequestConfig["headers"],
+  token: string
+): Record<string, string> {
+  return {
+    ...((headers as Record<string, string> | undefined) ?? {}),
+    Authorization: `Bearer ${token}`,
+  };
+}
+
 apiClient.interceptors.request.use((config) => {
   const state = store.getState();
   const { accessToken, verificationToken } = state.auth;
-
-  console.log("API Request:", state);
   const token = accessToken || verificationToken;
-  if (token) {
+  if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
 
@@ -95,21 +122,35 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<ApiError>) => {
     const original = error.config as RetryConfig | undefined;
+    const isRefreshEndpoint = extractApiPathname(original?.url) === "/auth/refresh";
 
     if (
       error?.response?.status === 401 &&
       error?.response?.data?.code === "TOKEN_EXPIRED" &&
       original &&
-      !original._retry
+      !original._retry &&
+      !isRefreshEndpoint
     ) {
+      if (isRefreshing) {
+        return new Promise<string>((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        }).then((token) => {
+          original.headers = setAuthorizationHeader(original.headers, token);
+          return apiClient.request(original);
+        });
+      }
+
       original._retry = true;
+      isRefreshing = true;
       const { refreshToken } = store.getState().auth;
 
       if (refreshToken) {
         try {
-          const { data } = await axios.post(`${API_URL}/auth/refresh`, {
-            refreshToken,
-          });
+          const { data } = await axios.post(
+            `${API_URL}/auth/refresh`,
+            { refreshToken },
+            { withCredentials: true }
+          );
           const { accessToken, refreshToken: newRefreshToken } = data.data;
 
           store.dispatch({
@@ -117,21 +158,24 @@ apiClient.interceptors.response.use(
             payload: { accessToken, refreshToken: newRefreshToken },
           });
 
-          original.headers = {
-            ...(original.headers ?? {}),
-            Authorization: `Bearer ${accessToken}`,
-          };
+          processQueue(null, accessToken);
+          original.headers = setAuthorizationHeader(original.headers, accessToken);
           return apiClient.request(original);
         } catch (refreshError) {
+          processQueue(refreshError, null);
           store.dispatch({ type: "auth/logout" });
           store.dispatch(resetWorkspace());
           if (typeof window !== "undefined") {
             window.location.href = "/login";
           }
           return Promise.reject(refreshError);
+        } finally {
+          isRefreshing = false;
         }
       }
 
+      isRefreshing = false;
+      processQueue(error, null);
       store.dispatch({ type: "auth/logout" });
       store.dispatch(resetWorkspace());
       if (typeof window !== "undefined") {

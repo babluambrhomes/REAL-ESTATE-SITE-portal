@@ -66,8 +66,14 @@ export const authApi = {
       .patch<MessageResponse>("/auth/me/password", data)
       .then((r) => r.data),
 
-  logout: () =>
+  logout: (accessToken?: string | null) =>
     apiClient
-      .post<MessageResponse>("/auth/logout")
+      .post<MessageResponse>(
+        "/auth/logout",
+        undefined,
+        accessToken
+          ? { headers: { Authorization: `Bearer ${accessToken}` } }
+          : undefined
+      )
       .then((r) => r.data),
 };

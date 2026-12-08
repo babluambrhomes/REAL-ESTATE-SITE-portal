@@ -202,11 +202,17 @@ export const ACTION_RULES = {
   "lead.update": "lead:update",
   "lead.delete": "lead:delete",
   "lead.export": "lead:export",
+  "lead.assign": "lead:assign",
   "siteVisit.read": "siteVisit:read",
   "siteVisit.create": "siteVisit:create",
   "siteVisit.update": "siteVisit:update",
   "siteVisit.delete": "siteVisit:delete",
   "siteVisit.export": "siteVisit:export",
+  "siteVisit.assign": "siteVisit:assign",
+  "commonQuestion.read": "commonQuestion:read",
+  "commonQuestion.answer": "commonQuestion:answer",
+  "commonQuestion.delete": "commonQuestion:delete",
+  "commonQuestion.assign": "commonQuestion:assign",
   "buyerQuestion.read": "buyerQuestion:read",
   "buyerQuestion.answer": "buyerQuestion:answer",
   "buyerQuestion.delete": "buyerQuestion:delete",
@@ -236,12 +242,45 @@ export const ACTION_RULES = {
   "billing.manage": "billing:manage",
   "subscription.read": "subscription:read",
   "subscription.manage": "subscription:manage",
+  "organization.read": "organization:read",
+  "organization.update": "organization:update",
+  "organization.delete": "organization:delete",
+  "member.read": "member:read",
   "member.invite": "member:invite",
   "member.update": "member:update",
+  "member.remove": "member:remove",
+  "member.suspend": "member:suspend",
+  "member.restore": "member:restore",
+  "role.read": "role:read",
+  "role.create": "role:create",
+  "role.update": "role:update",
   "role.manage": "role:manage",
+  "role.delete": "role:delete",
+  "permission.read": "permission:read",
+  "permission.manage": "permission:manage",
+  "team.read": "team:read",
+  "team.manage": "team:manage",
 } as const;
 
 export type ActionKey = keyof typeof ACTION_RULES;
+
+const TEAM_ROUTE_PERMISSIONS: string[] = [
+  ACTION_RULES["team.read"],
+  ACTION_RULES["team.manage"],
+  ACTION_RULES["member.read"],
+  ACTION_RULES["member.invite"],
+  ACTION_RULES["member.update"],
+  ACTION_RULES["member.remove"],
+  ACTION_RULES["member.suspend"],
+  ACTION_RULES["member.restore"],
+  ACTION_RULES["role.read"],
+  ACTION_RULES["role.create"],
+  ACTION_RULES["role.update"],
+  ACTION_RULES["role.manage"],
+  ACTION_RULES["role.delete"],
+  ACTION_RULES["permission.read"],
+  ACTION_RULES["permission.manage"],
+];
 
 export const NAV_PERMISSIONS: Record<string, string[]> = {
   dashboard: [],
@@ -251,18 +290,14 @@ export const NAV_PERMISSIONS: Record<string, string[]> = {
   boost: [ACTION_RULES["property.publish"]],
   crm: [ACTION_RULES["lead.read"]],
   siteVisits: [ACTION_RULES["siteVisit.read"]],
-  buyerQuestions: [ACTION_RULES["buyerQuestion.read"]],
+  buyerQuestions: [ACTION_RULES["commonQuestion.read"], ACTION_RULES["buyerQuestion.read"]],
   kycDocuments: [ACTION_RULES["kyc.read"]],
-  audience: [],
-  content: [],
+  audience: [ACTION_RULES["lead.read"], ACTION_RULES["dashboard.analytics"]],
+  content: [ACTION_RULES["property.read"], ACTION_RULES["media.read"]],
   analytics: [ACTION_RULES["dashboard.analytics"], ACTION_RULES["report.read"]],
-  insights: [],
+  insights: [ACTION_RULES["property.read"], ACTION_RULES["dashboard.analytics"]],
   account: [ACTION_RULES["sellerProfile.read"]],
-  team: [
-    ACTION_RULES["member.invite"],
-    ACTION_RULES["member.update"],
-    ACTION_RULES["role.manage"],
-  ],
+  team: TEAM_ROUTE_PERMISSIONS,
 };
 
 type RouteRule = { prefix: string; anyOf: string[] };
@@ -282,19 +317,15 @@ const ROUTE_RULES: RouteRule[] = [
   { prefix: "/upgrade-plane", anyOf: [ACTION_RULES["property.publish"]] },
   {
     prefix: "/team",
-    anyOf: [
-      ACTION_RULES["member.invite"],
-      ACTION_RULES["member.update"],
-      ACTION_RULES["role.manage"],
-    ],
+    anyOf: TEAM_ROUTE_PERMISSIONS,
   },
-  { prefix: "/audience", anyOf: [] },
-  { prefix: "/content", anyOf: [] },
+  { prefix: "/audience", anyOf: [ACTION_RULES["lead.read"], ACTION_RULES["dashboard.analytics"]] },
+  { prefix: "/content", anyOf: [ACTION_RULES["property.read"], ACTION_RULES["media.read"]] },
   {
     prefix: "/analytics",
     anyOf: [ACTION_RULES["dashboard.analytics"], ACTION_RULES["report.read"]],
   },
-  { prefix: "/insights", anyOf: [] },
+  { prefix: "/insights", anyOf: [ACTION_RULES["property.read"], ACTION_RULES["dashboard.analytics"]] },
 ];
 
 export function resolvePermission(action: ActionKey | string): string {
@@ -350,11 +381,18 @@ export function canAccessPath(
     return false;
   }
 
-  if (requiredScope === "OPERATIONS") {
-    return true;
+  if (matchPrefix(subPath, "/team") && activeScope !== "ORGANIZATION") {
+    return false;
   }
 
   const required = requiredPermissionsForPath(subPath);
+  if (requiredScope === "OPERATIONS") {
+    if (!required.length) return true;
+    return workspace?.permissions?.length
+      ? hasAnyPermission(workspace, required)
+      : hasActivePlatformMembership(user);
+  }
+
   if (!required.length) return true;
   return hasAnyPermission(workspace, required);
 }

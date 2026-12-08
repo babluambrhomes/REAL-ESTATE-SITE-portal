@@ -29,7 +29,7 @@ const STATUS_BADGE_MAP: Record<string, { label: string; style: string }> = {
 
 export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsProps) => {
   const pathname = usePathname();
-  const { can, userScope } = usePermissions();
+  const { can, canAny, userScope, isOperations } = usePermissions();
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const workspaceId = useAppSelector((s) => s.workspace.selectedWorkspaceId);
   const [selectedCity, setSelectedCity] = useState("All Cities");
@@ -38,7 +38,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
 
   const { data: recentEnquiries = [] } = useQuery<ApiEnquiry[]>({
     queryKey: ["dashboard", "recent-enquiries", workspaceId ?? "individual"],
-    enabled: isAuthenticated && can("lead.read"),
+    enabled: isAuthenticated && !isOperations && can("lead.read"),
     queryFn: async () => {
       const res = await crmApi.getEnquiries({ limit: 5 });
       const raw = res?.data;
@@ -174,6 +174,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
               src="/images/map-overview-exact.png"
               alt="Market Overview Map"
               fill
+              sizes="(max-width: 1024px) 100vw, 33vw"
               className="object-cover"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).src = "/images/delhi-ncr-map-figma.png";
@@ -188,6 +189,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
                   src={featuredImage}
                   alt={featuredProperty.title}
                   fill
+                  sizes="225px"
                   className="object-cover"
                 />
               </div>
@@ -207,12 +209,14 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
                 </span>
               </p>
 
-              <Link
-                href={propertiesHref}
-                className="mt-2.5 block w-full py-1.5 text-center bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-[11px] rounded-lg transition-colors shadow-2xs"
-              >
-                View Details ➔
-              </Link>
+              {!isOperations && can("property.read") && (
+                <Link
+                  href={propertiesHref}
+                  className="mt-2.5 block w-full py-1.5 text-center bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-[11px] rounded-lg transition-colors shadow-2xs"
+                >
+                  View Details ➔
+                </Link>
+              )}
             </div>
           ) : (
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[225px] bg-white/95 rounded-2xl shadow-xl border border-slate-200 z-10 p-4 text-center space-y-2">
@@ -220,7 +224,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
               <p className="text-[11px] text-slate-500">
                 Post your first listing to track buyer demand here.
               </p>
-              {can("property.create") && (
+              {!isOperations && can("property.create") && (
                 <button
                   type="button"
                   onClick={onPostProperty}
@@ -349,7 +353,9 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
           <button
             type="button"
             onClick={() => onSelectView?.("analytics")}
-            className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#F1F6FE] hover:bg-[#E5EEFD] transition-all text-center cursor-pointer group shadow-2xs border border-blue-50/50"
+            className={`flex flex-col items-center justify-center p-4 rounded-2xl bg-[#F1F6FE] hover:bg-[#E5EEFD] transition-all text-center cursor-pointer group shadow-2xs border border-blue-50/50 ${
+              !isOperations && canAny(["dashboard.analytics", "report.read"]) ? "" : "hidden"
+            }`}
           >
             <div className="w-9 h-9 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
               <Image

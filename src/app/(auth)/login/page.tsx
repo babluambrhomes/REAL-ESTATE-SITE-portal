@@ -9,7 +9,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff,  } from "lucide-react";
 import { Loader2, Mail, Phone } from "lucide-react";
-import { useLoginMutation } from "@/lib/features/auth/authMutations";
+import {
+  isAuthData,
+  isOtpChallenge,
+  useLoginMutation,
+} from "@/lib/features/auth/authMutations";
 import { clearOtpState } from "@/store/slice/authSlice";
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
@@ -68,7 +72,7 @@ export default function LoginForm() {
   const onEmailLogin = (data: LoginEmailForm) => {
     loginMutation.mutate(data, {
       onSuccess: (result) => {
-        if (result.message?.toLowerCase().includes("otp")) {
+        if (isOtpChallenge(result) || !isAuthData(result.data)) {
           toast.success("OTP sent! Verify to continue.");
           return;
         }
@@ -84,11 +88,10 @@ export default function LoginForm() {
       { phone: normalizePhone(data.phone, countryCode) },
       {
         onSuccess: (result) => {
-          if (result.message?.toLowerCase().includes("otp")) {
+          if (isOtpChallenge(result) || !isAuthData(result.data)) {
             toast.success("OTP sent! Verify to continue.");
             return;
           }
-
 
           toast.success("Logged in successfully");
           router.push("/");
