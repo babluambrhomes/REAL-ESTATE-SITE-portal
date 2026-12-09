@@ -57,19 +57,20 @@ export interface CreatePropertyVariantInput {
   bedrooms: number;
   bathrooms: number;
   price: number;
+  priceUnit?: "TOTAL" | "PER_MONTH" | "PER_YEAR";
   pricePerSqft: number;
   totalArea: number;
-  totalAreaUnit: "SQ_FT";
+  totalAreaUnit: "sqft";
   furnishingStatus: "FURNISHED" | "SEMI_FURNISHED" | "UNFURNISHED";
-  availabilityStatus: "AVAILABLE";
+  availabilityStatus: "READY_TO_MOVE" | "UNDER_CONSTRUCTION" | "NEW_LAUNCH";
 }
 
 export interface CreatePropertyInput {
   title: string;
   description: string;
-  transactionType: "SALE" | "RENT";
+  transactionType: "SALE" | "RENT" | "LEASE";
   propertyType: string;
-  propertyStatus: "READY_TO_MOVE" | "UNDER_CONSTRUCTION";
+  propertyStatus: "DRAFT" | "AVAILABLE" | "UNDER_OFFER" | "SOLD" | "RENTED" | "LEASED" | "WITHDRAWN";
   city: string;
   state: string;
   pincode: string;

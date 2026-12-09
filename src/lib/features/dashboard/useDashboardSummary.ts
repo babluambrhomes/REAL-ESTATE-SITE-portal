@@ -12,13 +12,17 @@ export const dashboardSummaryKey = (workspaceId?: string | null) =>
 export function useDashboardSummary() {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const selectedWorkspaceId = useAppSelector((state) => state.workspace.selectedWorkspaceId);
-  const { isReady, userScope } = usePermissions();
+  const { isReady, userScope, organizationId } = usePermissions();
 
   return useQuery<DashboardData, Error>({
     queryKey: dashboardSummaryKey(selectedWorkspaceId),
-    enabled: isAuthenticated && isReady && Boolean(userScope),
+    enabled:
+      isAuthenticated &&
+      isReady &&
+      Boolean(userScope) &&
+      (userScope !== "ORGANIZATION" || Boolean(organizationId)),
     queryFn: async () => {
-      const response = await dashboardApi.getSummary();
+      const response = await dashboardApi.getSummary(userScope, organizationId);
       if (!response?.success || !response.data) {
         throw new Error(response?.message || "Failed to load dashboard summary");
       }

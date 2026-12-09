@@ -757,7 +757,7 @@ export const BulkAssignLeadsModal = ({
           fullName?: string;
           email?: string;
         }>;
-      }>(`/orgs/${organizationId}/members`);
+      }>(`/organizations/${organizationId}/members`);
       const list = Array.isArray(res?.data?.data) ? res.data.data : [];
       return list
         .map((m) => {

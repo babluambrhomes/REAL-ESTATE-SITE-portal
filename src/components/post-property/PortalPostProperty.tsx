@@ -66,9 +66,9 @@ function extractApiError(err: unknown): { status?: number; message: string } {
   const message = Array.isArray(rawMessage)
     ? rawMessage.join(", ")
     : rawMessage ||
-      apiErr?.response?.data?.error ||
-      apiErr?.message ||
-      "Could not publish property. Please try again.";
+    apiErr?.response?.data?.error ||
+    apiErr?.message ||
+    "Could not publish property. Please try again.";
   return { status, message };
 }
 
@@ -115,14 +115,14 @@ function persistAutosavedPostProperty(draft: PropertyDraft): void {
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.setItem(POST_PROPERTY_AUTOSAVE_KEY, JSON.stringify(draft));
-  } catch {}
+  } catch { }
 }
 
 function clearAutosavedPostProperty(): void {
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.removeItem(POST_PROPERTY_AUTOSAVE_KEY);
-  } catch {}
+  } catch { }
 }
 
 interface WizardSessionProps extends PortalPostPropertyProps {
@@ -238,9 +238,10 @@ function PostPropertyWizard({
   );
 
   const appendPhotoFiles = (files: FileList) => {
-    const validFiles = Array.from(files).filter((file) => file.type.startsWith("image/"));
+    const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+    const validFiles = Array.from(files).filter((file) => allowedTypes.has(file.type));
     if (validFiles.length === 0) {
-      toast.error("Please select valid image files (JPG, PNG, or WEBP).");
+      toast.error("Only JPG, PNG, or WEBP images are supported.");
       return;
     }
     const newItems: UploadedPhotoItem[] = validFiles.map((file, idx) => ({
@@ -429,21 +430,31 @@ function PostPropertyWizard({
     onCancel();
   };
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     if (!can("property.create")) {
       toast.error("You do not have permission to create properties.");
       return;
     }
     try {
+      const payload = {
+        ...buildCreatePropertyPayload(form),
+        propertyStatus: "DRAFT" as const,
+      };
+      if (isEditMode && editId) {
+        await updateProperty.mutateAsync({ id: editId, payload });
+      } else {
+        await createProperty.mutateAsync(payload);
+      }
       const savedDraft = savePropertyDraft({
         ...mapFormStateToDraft(form, currentStep),
         draftId: activeDraftId ?? undefined,
       });
       setActiveDraftId(savedDraft.draftId ?? null);
       persistAutosavedPostProperty(savedDraft);
-      toast.success("Draft saved! You can resume it anytime under Drafts.");
-    } catch {
-      toast.error("Could not save draft.");
+      toast.success("Draft saved to database! You can resume it anytime under Drafts.");
+    } catch (err) {
+      const { message } = extractApiError(err);
+      toast.error(message || "Could not save draft to database.");
     }
   };
 
@@ -473,7 +484,7 @@ function PostPropertyWizard({
     if (typeof window !== "undefined") {
       try {
         window.sessionStorage.setItem(KYC_RETURN_TO_KEY, returnUrl);
-      } catch {}
+      } catch { }
     }
 
     const paramsOut = new URLSearchParams();
@@ -544,6 +555,41 @@ function PostPropertyWizard({
           });
           toast.error("Property saved, but images could not be uploaded.");
           return;
+        }
+      }
+
+      if (savedPropertyId && uploadedBrochure?.file) {
+        await propertyApi.uploadPdf(uploadedBrochure.file, "brochures");
+      }
+
+      if (savedPropertyId && uploadedFloorPlan?.file) {
+        if (uploadedFloorPlan.file.type === "application/pdf") {
+          await propertyApi.uploadPdf(uploadedFloorPlan.file, "floor-plans");
+        } else {
+          const fpData = new FormData();
+          fpData.append("images", uploadedFloorPlan.file);
+          await uploadImages.mutateAsync({ propertyId: savedPropertyId, formData: fpData });
+        }
+      }
+
+      if (savedPropertyId && uploadedVideo?.file) {
+        const videoFile = uploadedVideo.file;
+        const presignRes = await propertyApi.presignVideo({
+          name: videoFile.name,
+          size: videoFile.size,
+          length: 30,
+          propertyId: savedPropertyId,
+        });
+        const uploadTarget =
+          presignRes?.data?.uploadUrl ||
+          presignRes?.data?.presignedUrl ||
+          presignRes?.data?.url;
+        if (uploadTarget) {
+          await fetch(uploadTarget, {
+            method: "PUT",
+            headers: { "Content-Type": videoFile.type || "video/mp4" },
+            body: videoFile,
+          });
         }
       }
 
@@ -697,24 +743,22 @@ function PostPropertyWizard({
                   className="flex items-center gap-2.5 shrink-0 group cursor-pointer"
                 >
                   <div
-                    className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shadow-xs transition-all group-hover:scale-105 shrink-0 ${
-                      isDone
-                        ? "bg-[#00A859] text-white"
-                        : isCurrent
-                          ? "bg-[#1865F2] text-white ring-4 ring-blue-100"
-                          : "bg-slate-100 text-slate-500 border border-slate-200"
-                    }`}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shadow-xs transition-all group-hover:scale-105 shrink-0 ${isDone
+                      ? "bg-[#00A859] text-white"
+                      : isCurrent
+                        ? "bg-[#1865F2] text-white ring-4 ring-blue-100"
+                        : "bg-slate-100 text-slate-500 border border-slate-200"
+                      }`}
                   >
                     {isDone ? <Check size={14} strokeWidth={3} /> : st.num}
                   </div>
                   <span
-                    className={`text-[13px] whitespace-nowrap ${
-                      isCurrent
-                        ? "text-[#1865F2] font-bold"
-                        : isDone
-                          ? "text-[#0B132B] font-semibold"
-                          : "text-slate-500 font-medium"
-                    }`}
+                    className={`text-[13px] whitespace-nowrap ${isCurrent
+                      ? "text-[#1865F2] font-bold"
+                      : isDone
+                        ? "text-[#0B132B] font-semibold"
+                        : "text-slate-500 font-medium"
+                      }`}
                   >
                     {st.label}
                   </span>
@@ -722,9 +766,8 @@ function PostPropertyWizard({
 
                 {idx < STEPPER.length - 1 && (
                   <div
-                    className={`h-[2px] flex-1 mx-3 sm:mx-4 min-w-[20px] transition-colors ${
-                      isDone ? "bg-[#00A859]" : "bg-slate-200"
-                    }`}
+                    className={`h-[2px] flex-1 mx-3 sm:mx-4 min-w-[20px] transition-colors ${isDone ? "bg-[#00A859]" : "bg-slate-200"
+                      }`}
                   />
                 )}
               </div>
@@ -829,9 +872,8 @@ function PostPropertyWizard({
                   <p className="font-bold">
                     {submitError.status === 403
                       ? "Permission / Verification Required (403 Forbidden)"
-                      : `Could not ${isEditMode ? "update" : "publish"} property${
-                          submitError.status ? ` (${submitError.status})` : ""
-                        }`}
+                      : `Could not ${isEditMode ? "update" : "publish"} property${submitError.status ? ` (${submitError.status})` : ""
+                      }`}
                   </p>
                   <p className="text-rose-700">{submitError.message}</p>
                 </div>
@@ -929,14 +971,14 @@ function PostPropertyWizard({
         ref={fileInputRef}
         onChange={handlePhotoUpload}
         multiple
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         className="hidden"
       />
       <input
         type="file"
         ref={replacePhotoInputRef}
         onChange={handleReplacePhotoFile}
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         className="hidden"
       />
       <input
@@ -977,7 +1019,7 @@ export const PortalPostProperty = ({
 }: PortalPostPropertyProps) => {
   const searchParams = useSearchParams();
   const isClientMounted = useSyncExternalStore(
-    () => () => {},
+    () => () => { },
     () => true,
     () => false
   );
@@ -1018,8 +1060,8 @@ export const PortalPostProperty = ({
       if (matched) {
         const step =
           typeof matched.currentStep === "number" &&
-          matched.currentStep >= 1 &&
-          matched.currentStep <= 7
+            matched.currentStep >= 1 &&
+            matched.currentStep <= 7
             ? matched.currentStep
             : 1;
         return {
@@ -1037,8 +1079,8 @@ export const PortalPostProperty = ({
       if (autosaved) {
         const step =
           typeof autosaved.currentStep === "number" &&
-          autosaved.currentStep >= 1 &&
-          autosaved.currentStep <= 7
+            autosaved.currentStep >= 1 &&
+            autosaved.currentStep <= 7
             ? autosaved.currentStep
             : 1;
         return {

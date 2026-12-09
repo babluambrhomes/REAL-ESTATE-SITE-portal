@@ -70,7 +70,7 @@ export default function TeamPage() {
     enabled,
     queryFn: async () => {
       try {
-        const res = await apiClient.get(`/orgs/${organizationId}/members`);
+        const res = await apiClient.get(`/organizations/${organizationId}/members`);
         return extractList<OrgMember>(res.data);
       } catch {
         return [];
@@ -83,7 +83,7 @@ export default function TeamPage() {
     enabled,
     queryFn: async () => {
       try {
-        const res = await apiClient.get(`/orgs/${organizationId}/roles`);
+        const res = await apiClient.get(`/organizations/${organizationId}/roles`);
         return extractList<OrgRole>(res.data);
       } catch {
         return [];
@@ -96,7 +96,7 @@ export default function TeamPage() {
     enabled,
     queryFn: async () => {
       try {
-        const res = await apiClient.get(`/orgs/${organizationId}/invitations`);
+        const res = await apiClient.get(`/organizations/${organizationId}/invitations`);
         return extractList<OrgInvitation>(res.data);
       } catch {
         return [];
@@ -135,7 +135,7 @@ export default function TeamPage() {
 
     setSubmitting(true);
     try {
-      await apiClient.post(`/orgs/${organizationId}/invitations`, {
+      await apiClient.post(`/organizations/${organizationId}/invitations`, {
         email: email.trim(),
         roleId: chosenRoleId,
       });
@@ -153,7 +153,7 @@ export default function TeamPage() {
   const handleRevokeInvitation = async (invitationId: string) => {
     if (!organizationId || !can("member.invite")) return;
     try {
-      await apiClient.delete(`/orgs/${organizationId}/invitations/${invitationId}`);
+      await apiClient.delete(`/organizations/${organizationId}/invitations/${invitationId}`);
       toast.success("Invitation cancelled.");
       await handleRefreshAll();
     } catch (error) {

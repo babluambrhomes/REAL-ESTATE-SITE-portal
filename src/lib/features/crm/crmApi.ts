@@ -42,8 +42,8 @@ export const crmApi = {
   getEnquiries: (params?: { page?: number; limit?: number; status?: string; search?: string }) =>
     apiClient
       .get<{ statusCode: number; success: boolean; data: { data: ApiEnquiry[]; meta: Record<string, unknown> } }>(
-        "/enquiries/me",
-        { params }
+        "/lead-inquiries/manage",
+        { params: params?.limit ? { ...params, limit: Math.min(params.limit, 50) } : params }
       )
       .then((res) => res.data),
 
@@ -51,34 +51,39 @@ export const crmApi = {
   getEnquiryStats: () =>
     apiClient
       .get<{ statusCode: number; success: boolean; data: Record<string, number> }>(
-        "/enquiries/me/stats"
+        "/lead-inquiries/manage/stats"
       )
       .then((res) => res.data),
 
   // Update lead status (e.g. NEW -> CONTACTED -> SITE_VISIT)
-  updateEnquiryStatus: (id: string, status: string) =>
+  updateEnquiryStatus: (id: string, status: string, comment?: string) =>
     apiClient
-      .patch(`/enquiries/me/${id}/status`, { status })
+      .patch(`/lead-inquiries/manage/${id}/status`, comment ? { status, comment } : { status })
       .then((res) => res.data),
 
-  // Update notes/comment for a lead
+  // Add/update notes/comment for a lead
   updateEnquiryComment: (id: string, comment: string) =>
     apiClient
-      .put(`/enquiries/me/${id}/comment`, { comment })
+      .post(`/lead-inquiries/manage/${id}/comments`, { comment })
       .then((res) => res.data),
 
   // Delete an inquiry
   deleteEnquiry: (id: string) =>
     apiClient
-      .delete(`/enquiries/me/${id}`)
+      .delete(`/lead-inquiries/manage/${id}`)
       .then((res) => res.data),
 
   // Get seller's site visits
   getSellerSiteVisits: (params?: { page?: number; limit?: number; status?: string }) =>
     apiClient
       .get<{ statusCode: number; success: boolean; data: { data: ApiSiteVisit[]; meta: Record<string, unknown> } }>(
-        "/site-visits/seller",
-        { params }
+        "/lead-inquiries/manage",
+        {
+          params: {
+            ...(params?.limit ? { ...params, limit: Math.min(params.limit, 50) } : params),
+            type: "SITE_VISIT",
+          },
+        }
       )
       .then((res) => res.data),
 
@@ -86,19 +91,40 @@ export const crmApi = {
   getSellerSiteVisitStats: () =>
     apiClient
       .get<{ statusCode: number; success: boolean; data: Record<string, number> }>(
-        "/site-visits/seller/stats"
+        "/lead-inquiries/manage/stats",
+        { params: { type: "SITE_VISIT" } }
       )
       .then((res) => res.data),
 
   // Confirm / Complete / Cancel site visit
   updateSiteVisitStatus: (id: string, status: string) =>
     apiClient
-      .patch(`/site-visits/seller/${id}/status`, { status })
+      .patch(`/lead-inquiries/manage/${id}/status`, { status })
       .then((res) => res.data),
 
   // Reschedule site visit
-  rescheduleSiteVisit: (id: string, data: { visitDate: string; startTime: string; reason?: string }) =>
+  rescheduleSiteVisit: (
+    id: string,
+    data: { visitDate: string; startTime: string; endTime?: string; comment?: string }
+  ) =>
     apiClient
-      .patch(`/site-visits/seller/${id}/reschedule`, data)
+      .patch(`/lead-inquiries/manage/${id}/reschedule`, data)
       .then((res) => res.data),
+
+  // Follow-ups
+  getFollowUps: (params?: { leadInquiryId?: string; limit?: number }) =>
+    apiClient
+      .get("/follow-ups", {
+        params: params?.limit ? { ...params, limit: Math.min(params.limit, 50) } : params,
+      })
+      .then((res) => res.data),
+
+  createFollowUp: (data: {
+    leadInquiryId: string;
+    type: string;
+    followUpTime: string;
+    reminderTime?: string;
+    message?: string;
+  }) =>
+    apiClient.post("/follow-ups", data).then((res) => res.data),
 };

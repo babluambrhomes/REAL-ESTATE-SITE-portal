@@ -180,7 +180,10 @@ export function buildInitialAccountForm(
     officePincode: stored.officePincode || "",
     aboutBusiness: stored.aboutBusiness || user?.person?.bio || "",
 
-    coverPhoto: resolveSafeAccountImage(stored.coverPhoto, DEFAULT_COVER_URL),
+    coverPhoto: resolveSafeAccountImage(
+      seller?.coverUrl || stored.coverPhoto,
+      DEFAULT_COVER_URL
+    ),
     aboutPublicBusiness: stored.aboutPublicBusiness || user?.person?.bio || "",
     specializations: stored.specializations ?? ["Residential Sales", "Ready to Move"],
     languages: stored.languages ?? ["English", "Hindi"],

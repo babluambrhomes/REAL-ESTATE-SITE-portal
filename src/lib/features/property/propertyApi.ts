@@ -33,14 +33,14 @@ export const propertyApi = {
   getMyProperties: (params?: Record<string, unknown>) =>
     apiClient
       .get<PropertyMutationResponse<PortalPropertyRecord[] | { data?: PortalPropertyRecord[] }>>(
-        "/properties/me",
+        "/properties/my",
         { params }
       )
       .then((res) => res.data),
 
   getMyProperty: (id: string) =>
     apiClient
-      .get<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/me/${id}`)
+      .get<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/my/${id}`)
       .then((res) => res.data),
 
   createProperty: (data: CreatePropertyInput) =>
@@ -50,7 +50,7 @@ export const propertyApi = {
 
   updateProperty: (id: string, data: Partial<CreatePropertyInput>) =>
     apiClient
-      .put<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/${id}`, data)
+      .patch<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/${id}`, data)
       .then((res) => res.data),
 
   updatePropertyStatus: (id: string, propertyStatus: string) =>
@@ -70,9 +70,59 @@ export const propertyApi = {
       .post<PropertyMutationResponse<unknown>>(`/properties/${propertyId}/images`, formData)
       .then((res) => res.data),
 
+  addVariant: (propertyId: string, data: Record<string, unknown>) =>
+    apiClient
+      .post<PropertyMutationResponse<unknown>>(`/properties/${propertyId}/variants`, data)
+      .then((res) => res.data),
+
+  updateVariant: (propertyId: string, variantId: string, data: Record<string, unknown>) =>
+    apiClient
+      .patch<PropertyMutationResponse<unknown>>(
+        `/properties/${propertyId}/variants/${variantId}`,
+        data
+      )
+      .then((res) => res.data),
+
+  getBrochure: (propertyId: string, variantId: string) =>
+    apiClient
+      .get<Blob>(`/properties/${propertyId}/variants/${variantId}/brochure`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data),
+
+  uploadPdf: (file: File, folder = "brochures") => {
+    const formData = new FormData();
+    formData.append("files", file);
+    formData.append("folder", folder);
+    formData.append("visibility", "PUBLIC");
+    return apiClient
+      .post<PropertyMutationResponse<unknown>>("/uploads/pdf", formData)
+      .then((res) => res.data);
+  },
+
+  presignVideo: (data: {
+    name: string;
+    size: number;
+    length: number;
+    propertyId?: string;
+    variantId?: string;
+    sellerId?: string;
+    organizationId?: string;
+  }) =>
+    apiClient
+      .post<
+        PropertyMutationResponse<{
+          uploadUrl?: string;
+          presignedUrl?: string;
+          url?: string;
+          videoId?: string;
+        }>
+      >("/videos/presign", data)
+      .then((res) => res.data),
+
   submitEnquiry: (data: SubmitEnquiryInput) =>
-    apiClient.post("/enquiries", data).then((res) => res.data),
+    apiClient.post("/lead-inquiries/general", data).then((res) => res.data),
 
   bookSiteVisit: (data: BookSiteVisitInput) =>
-    apiClient.post("/site-visits", data).then((res) => res.data),
+    apiClient.post("/lead-inquiries/site-visit", data).then((res) => res.data),
 };

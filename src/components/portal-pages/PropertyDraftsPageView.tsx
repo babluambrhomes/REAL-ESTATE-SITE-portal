@@ -14,7 +14,8 @@ import {
   deletePropertyDraft,
   getSavedPropertyDrafts,
 } from "@/lib/features/property/propertyAdapter";
-import type { PropertyDraft } from "@/types";
+import { useMyProperties, usePropertyMutations } from "@/lib/features/property/useProperties";
+import type { PortalPropertyRecord, PropertyDraft } from "@/types";
 
 function subscribeDraftStore(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -37,13 +38,31 @@ export default function PortalDraft() {
   const pathname = usePathname();
   const { userScope } = usePermissions();
   const rawDrafts = useSyncExternalStore(subscribeDraftStore, getDraftSnapshot, () => "[]");
+  const { data: myProperties = [] } = useMyProperties();
+  const { deleteProperty } = usePropertyMutations();
 
-  const drafts = useMemo<PropertyDraft[]>(() => {
+  const dbDrafts = useMemo<PortalPropertyRecord[]>(() => {
+    return myProperties.filter(
+      (p) => p.propertyStatus?.toUpperCase() === "DRAFT"
+    );
+  }, [myProperties]);
+
+  const localDrafts = useMemo<PropertyDraft[]>(() => {
     void rawDrafts;
     return getSavedPropertyDrafts();
   }, [rawDrafts]);
 
+  const totalDraftCount = dbDrafts.length + localDrafts.length;
   const addNewHref = getScopedPortalPath(pathname, userScope, "/property/add-new");
+
+  const handleDeleteDbDraft = async (propertyId: string) => {
+    try {
+      await deleteProperty.mutateAsync(propertyId);
+      toast.success("Database draft discarded successfully");
+    } catch {
+      toast.error("Could not discard database draft");
+    }
+  };
 
   const handleDeleteDraft = (draftId?: string) => {
     if (!draftId) return;
@@ -61,10 +80,10 @@ export default function PortalDraft() {
       <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-[20px] font-bold text-[#0B132B]">
-            Saved Property Drafts ({drafts.length})
+            Saved Property Drafts ({totalDraftCount})
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Continue where you left off. Saved drafts expire after 30 days.
+            Continue where you left off. Database drafts sync across all your devices.
           </p>
         </div>
 
@@ -79,9 +98,92 @@ export default function PortalDraft() {
         </Can>
       </div>
 
-      {drafts.length > 0 ? (
+      {totalDraftCount > 0 ? (
         <div className="space-y-4">
-          {drafts.map((draft, index) => {
+          {dbDrafts.map((prop) => {
+            const firstVariant = prop.variants?.[0] ?? prop.variant;
+            const displayPrice = firstVariant?.price ?? prop.minPrice;
+            const displayArea = firstVariant?.totalArea;
+            const resumeHref = `${addNewHref}?edit=${encodeURIComponent(prop.id)}`;
+
+            return (
+              <div
+                key={`db-${prop.id}`}
+                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-4"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 text-[#1865F2] flex items-center justify-center font-bold shrink-0">
+                      <FileText size={22} />
+                    </div>
+                    <div>
+                      <h3 className="text-[16px] font-bold text-[#0B132B]">
+                        {prop.title || prop.propertyType || "Untitled Draft"}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        {prop.addressLine || prop.city || "Saved in Database"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-1.5">
+                      <Clock size={12} />
+                      <span>Database Draft</span>
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Type</span>
+                    <span className="font-semibold text-slate-800">{prop.transactionType || "SALE"}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Price</span>
+                    <span className="font-semibold text-slate-800">
+                      {displayPrice ? `₹ ${displayPrice}` : "Not set"}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Area</span>
+                    <span className="font-semibold text-slate-800">
+                      {displayArea ? `${displayArea} sq.ft` : "Not set"}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">City</span>
+                    <span className="font-semibold text-slate-800">{prop.city || "—"}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+                  <Can anyOf={["property.delete", "property.create"]}>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteDbDraft(prop.id)}
+                      className="px-4 py-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                      <span>Discard Draft</span>
+                    </button>
+                  </Can>
+
+                  <Can action="property.create">
+                    <Link
+                      href={resumeHref}
+                      className="px-6 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>Resume Editing</span>
+                      <ArrowRight size={14} />
+                    </Link>
+                  </Can>
+                </div>
+              </div>
+            );
+          })}
+
+          {localDrafts.map((draft, index) => {
             const displayPrice =
               draft.propertyCategory === "Rent" || draft.propertyCategory === "PG/Co-Living"
                 ? draft.monthlyRent || draft.totalPrice

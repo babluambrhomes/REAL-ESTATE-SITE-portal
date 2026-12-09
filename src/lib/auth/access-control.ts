@@ -154,7 +154,7 @@ export function isApiEndpointAllowedForScope(
     return true;
   }
 
-  if (matchPrefix(pathname, "/seller")) {
+  if (matchPrefix(pathname, "/seller") || matchPrefix(pathname, "/individual")) {
     return scope === "INDIVIDUAL_SELLER";
   }
 
@@ -174,6 +174,7 @@ export function isApiEndpointAllowedForScope(
   if (
     matchPrefix(pathname, "/operations") ||
     matchPrefix(pathname, "/operation") ||
+    matchPrefix(pathname, "/platform") ||
     matchPrefix(pathname, "/admin")
   ) {
     return scope === "OPERATIONS";

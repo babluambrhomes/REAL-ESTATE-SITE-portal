@@ -11,6 +11,8 @@ export interface SellerProfile {
   reraNumber?: string;
   contactPhone?: string;
   contactEmail?: string;
+  coverUrl?: string;
+  logoUrl?: string;
   organization?: SellerOrganization;
 }
 
@@ -20,4 +22,14 @@ export const sellerApi = {
 
   updateMyProfile: (data: Partial<SellerProfile>) =>
     apiClient.put("/sellers/me", data).then((res) => res.data),
+
+  
+  updateSlug: (slug: string) =>
+    apiClient.patch("/sellers/me/slug", { slug }).then((res) => res.data),
+
+  uploadLogo: (formData: FormData) =>
+    apiClient.put("/sellers/me/logo", formData).then((res) => res.data),
+
+  uploadCover: (formData: FormData) =>
+    apiClient.put("/sellers/me/cover", formData).then((res) => res.data),
 };

@@ -196,9 +196,7 @@ export function buildCreatePropertyPayload(form: PostPropertyFormState): CreateP
           .replace(/[^A-Z0-9]+/g, "_")
           .replace(/^_|_$/g, "")
       : "APARTMENT",
-    propertyStatus: form.constructionStatus.toLowerCase().includes("ready")
-      ? "READY_TO_MOVE"
-      : "UNDER_CONSTRUCTION",
+    propertyStatus: "AVAILABLE",
     city: form.selectedCity.trim(),
     state: form.selectedState.trim(),
     pincode: form.pinCode.replace(/\D/g, ""),
@@ -209,16 +207,19 @@ export function buildCreatePropertyPayload(form: PostPropertyFormState): CreateP
         bedrooms,
         bathrooms,
         price: cleanPrice,
+        priceUnit: isRent ? "PER_MONTH" : "TOTAL",
         pricePerSqft: cleanRate,
         totalArea: cleanArea,
-        totalAreaUnit: "SQ_FT",
+        totalAreaUnit: "sqft",
         furnishingStatus:
           form.furnishType === "Fully Furnished"
             ? "FURNISHED"
             : form.furnishType === "Semi-Furnished"
               ? "SEMI_FURNISHED"
               : "UNFURNISHED",
-        availabilityStatus: "AVAILABLE",
+        availabilityStatus: form.constructionStatus.toLowerCase().includes("ready")
+          ? "READY_TO_MOVE"
+          : "UNDER_CONSTRUCTION",
       },
     ],
   };

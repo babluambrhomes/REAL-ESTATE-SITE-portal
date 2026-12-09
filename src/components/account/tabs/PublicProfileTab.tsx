@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { sellerApi } from "@/lib/features/seller/sellerApi";
 import {
   DEFAULT_AVATAR_URL,
   DEFAULT_COVER_URL,
@@ -76,13 +77,28 @@ export function PublicProfileTab({
     setNewLanguage("");
   };
 
-  const handleCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
     const url = URL.createObjectURL(file);
     onChange("coverPhoto", url);
-    e.target.value = "";
-    toast.success("Cover image updated!");
+    try {
+      const formData = new FormData();
+      formData.append("cover", file);
+      const res = await sellerApi.uploadCover(formData);
+      const uploadedUrl =
+        res?.data?.coverUrl ?? res?.data?.coverImage ?? res?.data?.coverPhoto ?? res?.data?.url;
+      if (typeof uploadedUrl === "string" && uploadedUrl.trim()) {
+        onChange("coverPhoto", uploadedUrl);
+      }
+      toast.success("Cover image updated!");
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        "Could not upload cover image to server.";
+      toast.error(msg);
+    }
   };
 
   return (

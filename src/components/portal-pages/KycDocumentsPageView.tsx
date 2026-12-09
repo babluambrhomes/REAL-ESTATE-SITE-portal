@@ -13,6 +13,7 @@ import {
   FileText,
   RefreshCw,
   Search,
+  Trash2,
   UploadCloud,
   X,
   XCircle,
@@ -303,10 +304,16 @@ function ManageDocumentsContent() {
     }
 
     try {
-      const blob = await kycDocumentApi.getDocumentFile(row.id);
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      const result = await kycDocumentApi.getDocumentFile(row.id);
+      if (result.url) {
+        window.open(result.url, "_blank", "noopener,noreferrer");
+        return;
+      }
+      if (result.blob) {
+        const url = URL.createObjectURL(result.blob);
+        window.open(url, "_blank", "noopener,noreferrer");
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
     } catch (viewError) {
       toast.error(getErrorMessage(viewError, "Could not open document."));
     }
@@ -319,17 +326,48 @@ function ManageDocumentsContent() {
     }
 
     try {
-      const blob = await kycDocumentApi.getDocumentFile(row.id);
-      const url = URL.createObjectURL(blob);
+      const result = await kycDocumentApi.getDocumentFile(row.id);
+      let downloadUrl = "";
+      let revokeAfter = false;
+
+      if (result.blob) {
+        downloadUrl = URL.createObjectURL(result.blob);
+        revokeAfter = true;
+      } else if (result.url) {
+        downloadUrl = result.url;
+      }
+
+      if (!downloadUrl) {
+        toast.error("No uploaded file is available for this document.");
+        return;
+      }
+
       const link = window.document.createElement("a");
-      link.href = url;
+      link.href = downloadUrl;
       link.download = row.fileName || row.title || `${row.docType}.pdf`;
+      if (!revokeAfter) {
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      }
       window.document.body.appendChild(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      if (revokeAfter) {
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1_000);
+      }
     } catch (downloadError) {
       toast.error(getErrorMessage(downloadError, "Could not download document."));
+    }
+  };
+
+  const handleDelete = async (row: DocumentRow) => {
+    if (!row.id) return;
+    try {
+      const response = await kycDocumentApi.deleteDocument(row.id);
+      toast.success(response?.message || "Document deleted successfully.");
+      await refetch();
+    } catch (deleteError) {
+      toast.error(getErrorMessage(deleteError, "Could not delete document."));
     }
   };
 
@@ -491,6 +529,15 @@ function ManageDocumentsContent() {
                           className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
                         >
                           <Download size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(doc)}
+                          disabled={!doc.id || !canUploadKyc}
+                          title="Delete"
+                          className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-rose-500 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Trash2 size={13} />
                         </button>
                       </div>
                     </td>

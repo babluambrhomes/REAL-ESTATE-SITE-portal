@@ -1,0 +1,388 @@
+export enum AccountOrigin {
+  SELF_REGISTERED = "SELF_REGISTERED",
+  INVITED = "INVITED",
+}
+
+export enum UserStatus {
+  PENDING = "PENDING",
+  ACTIVE = "ACTIVE",
+  SUSPENDED = "SUSPENDED",
+  DEACTIVATED = "DEACTIVATED",
+}
+
+export enum SellerStatus {
+  ACTIVE = "ACTIVE",
+  SUSPENDED = "SUSPENDED",
+  DELETED = "DELETED",
+}
+
+export enum BuyerStatus {
+  ACTIVE = "ACTIVE",
+  SUSPENDED = "SUSPENDED",
+  DELETED = "DELETED",
+}
+
+export enum SellerType {
+  INDIVIDUAL = "INDIVIDUAL",
+  ORGANIZATION = "ORGANIZATION",
+}
+
+export enum VerificationStatus {
+  PENDING = "PENDING",
+  VERIFIED = "VERIFIED",
+  REJECTED = "REJECTED",
+}
+
+export enum OrganizationStatus {
+  ACTIVE = "ACTIVE",
+  SUSPENDED = "SUSPENDED",
+  DEACTIVATED = "DEACTIVATED",
+}
+
+export enum PermissionScope {
+  ORGANIZATION = "ORGANIZATION",
+  PLATFORM = "PLATFORM",
+  INDIVIDUAL = "INDIVIDUAL",
+}
+
+export enum RoleScope {
+  ORGANIZATION = "ORGANIZATION",
+  PLATFORM = "PLATFORM",
+  INDIVIDUAL = "INDIVIDUAL",
+}
+
+export enum MemberScope {
+  ORGANIZATION = "ORGANIZATION",
+  PLATFORM = "PLATFORM",
+  INDIVIDUAL = "INDIVIDUAL",
+}
+
+export enum MemberStatus {
+  PENDING = "PENDING",
+  ACTIVE = "ACTIVE",
+  SUSPENDED = "SUSPENDED",
+  REMOVED = "REMOVED",
+}
+
+export enum InvitationType {
+  ORGANIZATION_MEMBER = "ORGANIZATION_MEMBER",
+  PLATFORM_STAFF = "PLATFORM_STAFF",
+}
+
+export enum InvitationStatus {
+  PENDING = "PENDING",
+  ACCEPTED = "ACCEPTED",
+  DECLINED = "DECLINED",
+  EXPIRED = "EXPIRED",
+  CANCELLED = "CANCELLED",
+}
+
+export enum OtpPurpose {
+  EMAIL_VERIFICATION = "EMAIL_VERIFICATION",
+  PHONE_VERIFICATION = "PHONE_VERIFICATION",
+  PASSWORD_RESET = "PASSWORD_RESET",
+  LOGIN_2FA = "LOGIN_2FA",
+  LOGIN_PASSWORDLESS = "LOGIN_PASSWORDLESS",
+  ACCOUNT_DELETION = "ACCOUNT_DELETION",
+}
+
+export enum OtpStatus {
+  ACTIVE = "ACTIVE",
+  USED = "USED",
+  EXPIRED = "EXPIRED",
+}
+
+export enum TokenStatus {
+  ACTIVE = "ACTIVE",
+  REVOKED = "REVOKED",
+  EXPIRED = "EXPIRED",
+  ROTATED = "ROTATED",
+}
+
+export enum Gender {
+  MALE = "MALE",
+  FEMALE = "FEMALE",
+  OTHER = "OTHER",
+}
+
+export enum PropertyType {
+  APARTMENT = "APARTMENT",
+  HOUSE = "HOUSE",
+  VILLA = "VILLA",
+  BUILDER_FLOOR = "BUILDER_FLOOR",
+  PENTHOUSE = "PENTHOUSE",
+  STUDIO = "STUDIO",
+  PLOT = "PLOT",
+  AGRICULTURAL_LAND = "AGRICULTURAL_LAND",
+  FARM_HOUSE = "FARM_HOUSE",
+  COMMERCIAL_SHOP = "COMMERCIAL_SHOP",
+  COMMERCIAL_OFFICE = "COMMERCIAL_OFFICE",
+  COMMERCIAL_BUILDING = "COMMERCIAL_BUILDING",
+  SHOWROOM = "SHOWROOM",
+  WAREHOUSE = "WAREHOUSE",
+}
+
+export enum TransactionType {
+  SALE = "SALE",
+  RENT = "RENT",
+  LEASE = "LEASE",
+}
+
+export enum PropertyStatus {
+  DRAFT = "DRAFT",
+  AVAILABLE = "AVAILABLE",
+  UNDER_OFFER = "UNDER_OFFER",
+  SOLD = "SOLD",
+  RENTED = "RENTED",
+  LEASED = "LEASED",
+  WITHDRAWN = "WITHDRAWN",
+}
+
+export enum ListingStatus {
+  DRAFT = "DRAFT",
+  PUBLISHED = "PUBLISHED",
+  PAUSED = "PAUSED",
+  EXPIRED = "EXPIRED",
+  REJECTED = "REJECTED",
+  DELETED = "DELETED",
+}
+
+export enum FurnishingStatus {
+  FURNISHED = "FURNISHED",
+  SEMI_FURNISHED = "SEMI_FURNISHED",
+  UNFURNISHED = "UNFURNISHED",
+}
+
+export enum OwnershipType {
+  FREEHOLD = "FREEHOLD",
+  LEASEHOLD = "LEASEHOLD",
+  CO_OPERATIVE = "CO_OPERATIVE",
+  POWER_OF_ATTORNEY = "POWER_OF_ATTORNEY",
+}
+
+export enum ListedBy {
+  OWNER = "OWNER",
+  AGENT = "AGENT",
+  BUILDER = "BUILDER",
+}
+
+export enum PriceUnit {
+  TOTAL = "TOTAL",
+  PER_MONTH = "PER_MONTH",
+  PER_YEAR = "PER_YEAR",
+}
+
+export enum ConstructionStatus {
+  READY_TO_MOVE = "READY_TO_MOVE",
+  UNDER_CONSTRUCTION = "UNDER_CONSTRUCTION",
+  NEW_LAUNCH = "NEW_LAUNCH",
+}
+
+export enum SellerDocumentType {
+  PAN_CARD = "PAN_CARD",
+  AADHAAR_CARD = "AADHAAR_CARD",
+  GST_CERTIFICATE = "GST_CERTIFICATE",
+  COMPANY_REGISTRATION = "COMPANY_REGISTRATION",
+  RERA_CERTIFICATE = "RERA_CERTIFICATE",
+  OFFICE_ADDRESS_PROOF = "OFFICE_ADDRESS_PROOF",
+  OTHER = "OTHER",
+}
+
+export enum RatingStatus {
+  PENDING = "PENDING",
+  PUBLISHED = "PUBLISHED",
+  HIDDEN = "HIDDEN",
+}
+
+export enum LeadOwnerScope {
+  PLATFORM = "PLATFORM",
+  SELLER = "SELLER",
+  ORGANIZATION = "ORGANIZATION",
+}
+
+export enum LeadType {
+  GENERAL = "GENERAL",
+  ORGANIZATION_INQUIRY = "ORGANIZATION_INQUIRY",
+  SITE_VISIT = "SITE_VISIT",
+}
+
+export enum LeadStatus {
+  NEW = "NEW",
+  CONTACTED = "CONTACTED",
+  SITE_VISIT = "SITE_VISIT",
+  NEGOTIATION = "NEGOTIATION",
+  WON = "WON",
+  LOST = "LOST",
+  CONFIRMED = "CONFIRMED",
+  RESCHEDULED = "RESCHEDULED",
+  COMPLETED = "COMPLETED",
+  CANCELLED = "CANCELLED",
+  NO_SHOW = "NO_SHOW",
+}
+
+export enum LeadSource {
+  ENQUIRY_FORM = "ENQUIRY_FORM",
+  WHATSAPP = "WHATSAPP",
+  CALL_NOW = "CALL_NOW",
+  REQUEST_CALL_BACK = "REQUEST_CALL_BACK",
+  CONTACT = "CONTACT",
+}
+
+export enum FollowUpType {
+  CALL = "CALL",
+  WHATSAPP = "WHATSAPP",
+  EMAIL = "EMAIL",
+  SITE_VISIT = "SITE_VISIT",
+  MEETING = "MEETING",
+  OTHER = "OTHER",
+}
+
+export enum FollowUpStatus {
+  PENDING = "PENDING",
+  DONE = "DONE",
+  MISSED = "MISSED",
+  CANCELLED = "CANCELLED",
+}
+
+export enum BlogPostSource {
+  SELLER = "SELLER",
+  PLATFORM = "PLATFORM",
+}
+
+export enum BlogStatus {
+  DRAFT = "DRAFT",
+  PUBLISHED = "PUBLISHED",
+  ARCHIVED = "ARCHIVED",
+}
+
+export enum BlogInteractionType {
+  LIKE = "LIKE",
+  DISLIKE = "DISLIKE",
+  COMMENT = "COMMENT",
+}
+
+export enum BlogCommentStatus {
+  PENDING = "PENDING",
+  PUBLISHED = "PUBLISHED",
+  HIDDEN = "HIDDEN",
+}
+
+export enum CommonQuestionType {
+  BUYER_INDIVIDUAL = "BUYER_INDIVIDUAL",
+  BUYER_ORGANIZATION = "BUYER_ORGANIZATION",
+  SELLER_PLATFORM = "SELLER_PLATFORM",
+}
+
+export enum CommonQuestionStatus {
+  PENDING = "PENDING",
+  ANSWERED = "ANSWERED",
+  CLOSED = "CLOSED",
+}
+
+export enum CommonFaqOwnerType {
+  SELLER = "SELLER",
+  PLATFORM = "PLATFORM",
+}
+
+export enum VideoStatus {
+  WAITING = "WAITING",
+  UPLOADING = "UPLOADING",
+  ASSET_CREATED = "ASSET_CREATED",
+  PROCESSING = "PROCESSING",
+  READY = "READY",
+  FAILED = "FAILED",
+  CANCELLED = "CANCELLED",
+  TIMED_OUT = "TIMED_OUT",
+}
+
+export enum VideoEntityType {
+  PROPERTY = "PROPERTY",
+  SELLER = "SELLER",
+  ORGANIZATION = "ORGANIZATION",
+}
+
+export enum SupportTicketStatus {
+  OPEN = "OPEN",
+  IN_PROGRESS = "IN_PROGRESS",
+  WAITING_ON_CUSTOMER = "WAITING_ON_CUSTOMER",
+  RESOLVED = "RESOLVED",
+  CLOSED = "CLOSED",
+  REOPENED = "REOPENED",
+}
+
+export enum SupportPriority {
+  LOW = "LOW",
+  MEDIUM = "MEDIUM",
+  HIGH = "HIGH",
+  URGENT = "URGENT",
+}
+
+export enum SupportChannel {
+  WEB = "WEB",
+  EMAIL = "EMAIL",
+  PHONE = "PHONE",
+  WHATSAPP = "WHATSAPP",
+  CHAT = "CHAT",
+}
+
+export enum BillingCycle {
+  MONTHLY = "MONTHLY",
+  YEARLY = "YEARLY",
+}
+
+export enum SubscriptionStatus {
+  ACTIVE = "ACTIVE",
+  PAST_DUE = "PAST_DUE",
+  CANCELED = "CANCELED",
+  EXPIRED = "EXPIRED",
+}
+
+export enum AddOnCategory {
+  PROPERTY_SLOT = "PROPERTY_SLOT",
+  LEAD_CREDIT = "LEAD_CREDIT",
+  TEAM_MEMBER = "TEAM_MEMBER",
+  PROFILE_BOOST = "PROFILE_BOOST",
+  PROPERTY_BOOST = "PROPERTY_BOOST",
+}
+
+export enum AddOnValidityMode {
+  SUBSCRIPTION_PERIOD = "SUBSCRIPTION_PERIOD",
+  LIFETIME = "LIFETIME",
+}
+
+export enum PurchaseStatus {
+  PENDING = "PENDING",
+  ACTIVE = "ACTIVE",
+  EXPIRED = "EXPIRED",
+  CANCELED = "CANCELED",
+  REFUNDED = "REFUNDED",
+  FAILED = "FAILED",
+}
+
+export enum PaymentProvider {
+  RAZORPAY = "RAZORPAY",
+  MANUAL = "MANUAL",
+}
+
+export enum PaymentPurpose {
+  SUBSCRIPTION = "SUBSCRIPTION",
+  ADD_ON = "ADD_ON",
+  BOOST = "BOOST",
+}
+
+export enum PaymentStatus {
+  PENDING = "PENDING",
+  SUCCESS = "SUCCESS",
+  FAILED = "FAILED",
+  REFUNDED = "REFUNDED",
+}
+
+export enum PaymentMethod {
+  CARD = "CARD",
+  UPI = "UPI",
+  NETBANKING = "NETBANKING",
+  WALLET = "WALLET",
+  EMI = "EMI",
+  BANK_TRANSFER = "BANK_TRANSFER",
+  MANUAL = "MANUAL",
+}
