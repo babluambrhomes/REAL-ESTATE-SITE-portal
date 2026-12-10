@@ -8,6 +8,7 @@ export interface SubmitEnquiryInput {
   name: string;
   email: string;
   phone: string;
+  source?: string;
   message?: string;
   propertyId?: string;
 }
@@ -15,8 +16,12 @@ export interface SubmitEnquiryInput {
 export interface BookSiteVisitInput {
   visitDate: string;
   startTime: string;
+  endTime?: string;
   name: string;
+  email?: string;
   phone: string;
+  source?: string;
+  userAddress?: string;
   message?: string;
   propertyId?: string;
 }

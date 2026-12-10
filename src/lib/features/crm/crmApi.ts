@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/axios";
+import type { LeadStatus } from "@/types";
 
 export interface ApiEnquiry {
   id: string;
@@ -6,7 +7,7 @@ export interface ApiEnquiry {
   email: string;
   phone?: string;
   message?: string;
-  status: "NEW" | "CONTACTED" | "SITE_VISIT" | "CONVERTED" | "NOT_RESPOND" | "CANCELLED";
+  status: `${LeadStatus}` | "CONVERTED" | "NOT_RESPOND";
   comment?: string;
   createdAt: string;
   property?: {
@@ -23,7 +24,7 @@ export interface ApiSiteVisit {
   visitDate: string;
   startTime: string;
   endTime?: string;
-  status: "REQUESTED" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "RESCHEDULED";
+  status: `${LeadStatus}` | "REQUESTED";
   meetingPoint?: string;
   comment?: string;
   name?: string;

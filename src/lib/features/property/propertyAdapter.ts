@@ -1,8 +1,51 @@
-import type { PropertyDraft } from "@/types";
+import type { PortalPropertyRecord, PropertyDraft } from "@/types";
 
 export const PROPERTY_DRAFTS_STORAGE_KEY = "roofin_post_property_drafts";
 export const LEGACY_PROPERTY_DRAFT_KEY = "roofin_post_property_draft";
 export const PROPERTY_DRAFT_EVENT = "roofin-draft-updated";
+
+export function isPropertyLive(
+  prop?: Pick<PortalPropertyRecord, "propertyStatus" | "listingStatus" | "verificationStatus"> | null
+): boolean {
+  if (!prop) return false;
+  const status = (prop.propertyStatus || "").toUpperCase();
+  const listing = (prop.listingStatus || "").toUpperCase();
+  const verification = (prop.verificationStatus || "").toUpperCase();
+
+  if (verification && verification !== "VERIFIED") return false;
+  if (listing && listing !== "PUBLISHED") return false;
+  return status === "AVAILABLE" || status === "ACTIVE";
+}
+
+export function resolvePropertyImageUrl(
+  value: unknown,
+  fallback: string = "/images/properties/tower-popular-figma.jpg"
+): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "null" || trimmed === "undefined") {
+    return fallback;
+  }
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("data:")
+  ) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("//")) {
+    return `https:${trimmed}`;
+  }
+  if (trimmed.startsWith("/")) {
+    return trimmed;
+  }
+  const firstSegment = trimmed.split("/")[0] || "";
+  if (firstSegment.includes(".")) {
+    return `https://${trimmed}`;
+  }
+  return `/${trimmed}`;
+}
 
 export function formatPriceInr(num: number): string {
   if (!num || Number.isNaN(num)) return "₹ 0";

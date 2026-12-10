@@ -11,6 +11,7 @@ import { usePermissions } from "@/lib/auth/usePermissions";
 import {
   deletePropertyDraft,
   getSavedPropertyDrafts,
+  resolvePropertyImageUrl,
   savePropertyDraft,
 } from "@/lib/features/property/propertyAdapter";
 import { propertyApi } from "@/lib/features/property/propertyApi";
@@ -78,20 +79,22 @@ function extractPhotosFromProperty(prop?: PortalPropertyRecord): UploadedPhotoIt
   const variantImages = prop.variants?.[0]?.images ?? prop.variant?.images ?? [];
 
   variantImages.forEach((imgObj, idx) => {
-    if (imgObj?.url) {
+    const resolvedUrl = resolvePropertyImageUrl(imgObj?.url, "");
+    if (resolvedUrl) {
       items.push({
         id: `existing-${idx}`,
         tag: imgObj.isFeatured ? "Cover Photo" : `Photo ${idx + 1}`,
-        img: imgObj.url,
+        img: resolvedUrl,
       });
     }
   });
 
-  if (items.length === 0 && prop.featuredImage) {
+  const featuredUrl = resolvePropertyImageUrl(prop.featuredImage, "");
+  if (items.length === 0 && featuredUrl) {
     items.push({
       id: "existing-featured",
       tag: "Cover Photo",
-      img: prop.featuredImage,
+      img: featuredUrl,
     });
   }
 

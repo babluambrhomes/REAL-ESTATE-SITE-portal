@@ -1,5 +1,31 @@
 import toast from "react-hot-toast";
+import { PropertyType } from "@/types";
 import type { CreatePropertyInput, PortalPropertyRecord, PropertyDraft } from "@/types";
+
+const SUBTYPE_TO_PROPERTY_TYPE: Record<string, PropertyType> = {
+  Apartment: PropertyType.APARTMENT,
+  "Independent House": PropertyType.HOUSE,
+  Villa: PropertyType.VILLA,
+  "Builder Floor": PropertyType.BUILDER_FLOOR,
+  Studio: PropertyType.STUDIO,
+  Penthouse: PropertyType.PENTHOUSE,
+  "Farm House": PropertyType.FARM_HOUSE,
+  Duplex: PropertyType.HOUSE,
+  "Office Space": PropertyType.COMMERCIAL_OFFICE,
+  "Retail Shop": PropertyType.COMMERCIAL_SHOP,
+  Showroom: PropertyType.SHOWROOM,
+  "Co-working": PropertyType.COMMERCIAL_OFFICE,
+  Warehouse: PropertyType.WAREHOUSE,
+  "Industrial Unit": PropertyType.COMMERCIAL_BUILDING,
+  "Restaurant / Café": PropertyType.COMMERCIAL_SHOP,
+  "Other Commercial": PropertyType.COMMERCIAL_BUILDING,
+  "Industrial Plot": PropertyType.PLOT,
+  "Agricultural Land": PropertyType.AGRICULTURAL_LAND,
+  "Farmhouse Plot": PropertyType.FARM_HOUSE,
+  "Institutional Plot": PropertyType.PLOT,
+  "Mixed-Use Plot": PropertyType.PLOT,
+  "Other Land": PropertyType.PLOT,
+};
 import {
   COMMERCIAL_SUBTYPES,
   INITIAL_POST_PROPERTY_STATE,
@@ -188,14 +214,8 @@ export function buildCreatePropertyPayload(form: PostPropertyFormState): CreateP
     title: `${titlePrefix}${form.selectedSubtype} in ${locationTitle}`,
     description: form.aboutDescription.trim(),
     transactionType: isRent ? "RENT" : "SALE",
-    propertyType: form.selectedSubtype
-      ? form.selectedSubtype
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .toUpperCase()
-          .replace(/[^A-Z0-9]+/g, "_")
-          .replace(/^_|_$/g, "")
-      : "APARTMENT",
+    propertyType:
+      SUBTYPE_TO_PROPERTY_TYPE[form.selectedSubtype] ?? PropertyType.APARTMENT,
     propertyStatus: "AVAILABLE",
     city: form.selectedCity.trim(),
     state: form.selectedState.trim(),
@@ -374,7 +394,9 @@ export function mapApiPropertyToFormState(
     selectedSubtype: inferred.subtype,
     propertyCategory: prop.transactionType === "RENT" ? "Rent" : "Sell",
     constructionStatus:
-      prop.propertyStatus === "READY_TO_MOVE" ? "Ready to Move" : "Under Construction",
+      (primaryVariant?.availabilityStatus ?? prop.propertyStatus) === "READY_TO_MOVE"
+        ? "Ready to Move"
+        : "Under Construction",
     selectedCity: prop.city || current.selectedCity,
     selectedState: prop.state || current.selectedState,
     pinCode: prop.pincode || current.pinCode,

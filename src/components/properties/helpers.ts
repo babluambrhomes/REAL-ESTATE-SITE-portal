@@ -1,14 +1,35 @@
-import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
+import {
+  formatPriceInr,
+  resolvePropertyImageUrl,
+} from "@/lib/features/property/propertyAdapter";
 import type { PortalPropertyRecord } from "@/types";
 import type { PropertyDisplayStatus, PropertyListItem } from "./types";
 
 const LEGACY_PROPERTIES_STORAGE_KEY = "roofin_user_properties";
 
-export function normalizePropertyStatus(rawStatus?: string): PropertyDisplayStatus {
+export function normalizePropertyStatus(
+  rawStatus?: string,
+  listingStatus?: string,
+  verificationStatus?: string
+): PropertyDisplayStatus {
   const upper = (rawStatus || "").toUpperCase();
+  const upperListing = (listingStatus || "").toUpperCase();
+  const upperVerification = (verificationStatus || "").toUpperCase();
+
   if (upper === "SOLD") return "Sold";
-  if (upper === "RENTED") return "Rented";
-  if (upper.includes("REVIEW") || upper === "PENDING" || upper === "DRAFT") {
+  if (upper === "RENTED" || upper === "LEASED") return "Rented";
+  if (upperVerification && upperVerification !== "VERIFIED") {
+    return "Under Review";
+  }
+  if (upperListing && upperListing !== "PUBLISHED") {
+    return "Under Review";
+  }
+  if (
+    upper.includes("REVIEW") ||
+    upper === "PENDING" ||
+    upper === "DRAFT" ||
+    upper === "WITHDRAWN"
+  ) {
     return "Under Review";
   }
   if (upper === "UNDER_CONSTRUCTION") return "On Going";
@@ -26,7 +47,11 @@ export function mapApiPropertyToListItem(record: PortalPropertyRecord): Property
     title: record.title,
     subtitle: record.addressLine || record.city || "Address not specified",
     price: formatPriceInr(numericPrice),
-    status: normalizePropertyStatus(record.propertyStatus),
+    status: normalizePropertyStatus(
+      record.propertyStatus,
+      record.listingStatus,
+      record.verificationStatus
+    ),
     rawStatus: record.propertyStatus,
     transactionType: record.transactionType,
     propertyType: record.propertyType,
@@ -34,7 +59,11 @@ export function mapApiPropertyToListItem(record: PortalPropertyRecord): Property
     leads: String(record.likesCount ?? 0),
     location: locationParts.join(", ") || "Location not set",
     city: record.city || "",
-    image: record.featuredImage || "/images/properties/tower-popular-figma.jpg",
+    image: resolvePropertyImageUrl(
+      record.featuredImage ||
+        record.variant?.images?.[0]?.url ||
+        record.variants?.[0]?.images?.[0]?.url
+    ),
   };
 }
 
@@ -45,7 +74,10 @@ export function loadLegacyLocalProperties(): PropertyListItem[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed as PropertyListItem[];
+    return (parsed as PropertyListItem[]).map((item) => ({
+      ...item,
+      image: resolvePropertyImageUrl(item.image),
+    }));
   } catch {
     return [];
   }

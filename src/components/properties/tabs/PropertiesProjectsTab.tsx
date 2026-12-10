@@ -8,7 +8,10 @@ import { Building2, Loader2, MapPin, PlusCircle, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/components/auth/Can";
 import { useMyProperties } from "@/lib/features/property/useProperties";
-import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
+import {
+  formatPriceInr,
+  resolvePropertyImageUrl,
+} from "@/lib/features/property/propertyAdapter";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
 import type { ProjectItem } from "../types";
@@ -49,11 +52,11 @@ export function PropertiesProjectsTab() {
       const priceNum =
         p.minPrice !== undefined && p.minPrice !== null ? Number(p.minPrice) : NaN;
       const isSold = p.propertyStatus === "SOLD" || p.propertyStatus === "RENTED";
-      const imgUrl =
+      const imgUrl = resolvePropertyImageUrl(
         p.featuredImage ||
-        p.variant?.images?.[0]?.url ||
-        p.variants?.[0]?.images?.[0]?.url ||
-        "/images/properties/tower-popular-figma.jpg";
+          p.variant?.images?.[0]?.url ||
+          p.variants?.[0]?.images?.[0]?.url
+      );
       const loc = [p.addressLine, p.city].filter(Boolean).join(", ") || "Location listed";
 
       if (existing) {

@@ -9,6 +9,10 @@ import { ArrowRight, ChevronDown, MapPin } from "lucide-react";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
 import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
+import {
+  isPropertyLive,
+  resolvePropertyImageUrl,
+} from "@/lib/features/property/propertyAdapter";
 import { useMyProperties } from "@/lib/features/property/useProperties";
 import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
 import { useAppSelector } from "@/store/hooks";
@@ -61,15 +65,15 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
       selectedCity === "All Cities"
         ? myProperties
         : myProperties.filter((p) => p.city === selectedCity);
-    return pool.find((p) => p.propertyStatus === "ACTIVE") ?? pool[0] ?? null;
+    return pool.find((p) => isPropertyLive(p)) ?? pool[0] ?? null;
   }, [myProperties, selectedCity]);
 
   const propertiesHref = getScopedPortalPath(pathname, userScope, "/property");
-  const featuredImage =
+  const featuredImage = resolvePropertyImageUrl(
     featuredProperty?.featuredImage ||
-    featuredProperty?.variant?.images?.[0]?.url ||
-    featuredProperty?.variants?.[0]?.images?.[0]?.url ||
-    "/images/properties/tower-popular-figma.jpg";
+      featuredProperty?.variant?.images?.[0]?.url ||
+      featuredProperty?.variants?.[0]?.images?.[0]?.url
+  );
   const featuredMinPrice =
     featuredProperty?.minPrice !== undefined && featuredProperty?.minPrice !== null
       ? Number(featuredProperty.minPrice)

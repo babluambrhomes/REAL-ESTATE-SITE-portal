@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Award, Sparkles, TrendingUp, Loader2 } from "lucide-react";
 import { useMyProperties } from "@/lib/features/property/useProperties";
-import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
+import { formatPriceInr, isPropertyLive } from "@/lib/features/property/propertyAdapter";
 import { crmApi } from "@/lib/features/crm/crmApi";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { useAppSelector } from "@/store/hooks";
@@ -26,7 +26,7 @@ export default function PortalInsightsView() {
 
   const insights = useMemo(() => {
     const total = properties.length;
-    const active = properties.filter((p) => p.propertyStatus === "ACTIVE").length;
+    const active = properties.filter((p) => isPropertyLive(p)).length;
 
     const priced = properties
       .map((p) => (p.minPrice !== undefined && p.minPrice !== null ? Number(p.minPrice) : NaN))

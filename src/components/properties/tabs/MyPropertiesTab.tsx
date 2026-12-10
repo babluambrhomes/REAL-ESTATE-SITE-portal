@@ -247,7 +247,7 @@ export function MyPropertiesTab({
         ? "Rented"
         : "Sold";
     const nextApiStatus = isCurrentlyClosed
-      ? "READY_TO_MOVE"
+      ? "AVAILABLE"
       : prop.transactionType === "RENT"
         ? "RENTED"
         : "SOLD";

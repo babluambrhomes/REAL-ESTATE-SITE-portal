@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Building2, CheckCircle2, Calendar, Phone, Loader2 } from "lucide-react";
 import { useDashboardSummary } from "@/lib/features/dashboard/useDashboardSummary";
+import { isPropertyLive } from "@/lib/features/property/propertyAdapter";
 import { useMyProperties } from "@/lib/features/property/useProperties";
 import { crmApi } from "@/lib/features/crm/crmApi";
 import { usePermissions } from "@/lib/auth/usePermissions";
@@ -37,8 +38,7 @@ export default function PortalAnalyticsView() {
 
   const totalProperties = summary?.properties.total ?? myProperties.length;
   const activeProperties =
-    summary?.properties.active ??
-    myProperties.filter((p) => p.propertyStatus === "ACTIVE").length;
+    summary?.properties.active ?? myProperties.filter((p) => isPropertyLive(p)).length;
 
   const enq = crmStats?.enq ?? {};
   const visits = crmStats?.visits ?? {};
@@ -48,7 +48,7 @@ export default function PortalAnalyticsView() {
     visits.total ??
     visits.TOTAL ??
     ((visits.requested ?? 0) + (visits.confirmed ?? 0) + (visits.completed ?? 0));
-  const convertedLeads = enq.converted ?? enq.CONVERTED ?? 0;
+  const convertedLeads = enq.won ?? enq.WON ?? enq.converted ?? enq.CONVERTED ?? 0;
   const contactedLeads = enq.contacted ?? enq.CONTACTED ?? 0;
 
   const pctOf = (part: number, whole: number) =>

@@ -123,7 +123,12 @@ export const PortalCharts = ({ totalLeads, newLeads }: PortalChartsProps) => {
       },
       {
         stage: "Converted",
-        count: stats?.converted ?? stats?.CONVERTED ?? countStatus(["CONVERTED"]),
+        count:
+          stats?.won ??
+          stats?.WON ??
+          stats?.converted ??
+          stats?.CONVERTED ??
+          countStatus(["WON", "COMPLETED", "CONVERTED"]),
         pillBg: "bg-[#E3FAF2]",
         pillText: "text-[#00B86B]",
         barColor: "bg-[#00B86B]",
@@ -131,11 +136,15 @@ export const PortalCharts = ({ totalLeads, newLeads }: PortalChartsProps) => {
       {
         stage: "Not Respond",
         count:
+          stats?.lost ??
+          stats?.LOST ??
+          stats?.noShow ??
+          stats?.NO_SHOW ??
           stats?.notRespond ??
           stats?.NOT_RESPOND ??
           stats?.cancelled ??
           stats?.CANCELLED ??
-          countStatus(["NOT_RESPOND", "CANCELLED"]),
+          countStatus(["LOST", "NO_SHOW", "NOT_RESPOND", "CANCELLED"]),
         pillBg: "bg-[#FFE4E6]",
         pillText: "text-[#E11D48]",
         barColor: "bg-[#E11D48]",

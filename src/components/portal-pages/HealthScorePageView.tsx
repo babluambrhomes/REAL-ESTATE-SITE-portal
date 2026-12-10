@@ -7,6 +7,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { Building2, ChevronRight, Eye, Loader2 } from "lucide-react";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
 import { usePermissions } from "@/lib/auth/usePermissions";
+import { resolvePropertyImageUrl } from "@/lib/features/property/propertyAdapter";
 import { useMyProperties } from "@/lib/features/property/useProperties";
 import { useDashboardSummary } from "@/lib/features/dashboard/useDashboardSummary";
 import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
@@ -139,10 +140,9 @@ export default function PortalHealthScore() {
     const furnishingText = firstVariant?.furnishingStatus
       ? firstVariant.furnishingStatus.replace(/_/g, " ")
       : "Not set";
-    const primaryImage =
-      activeProperty.featuredImage ||
-      firstVariant?.images?.[0]?.url ||
-      "/images/properties/tower-popular-figma.jpg";
+    const primaryImage = resolvePropertyImageUrl(
+      activeProperty.featuredImage || firstVariant?.images?.[0]?.url
+    );
 
     const recommendations = [
       !hasMedia && {

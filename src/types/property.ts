@@ -85,6 +85,8 @@ export interface PortalPropertyRecord {
   transactionType?: "SALE" | "RENT";
   propertyType?: string;
   propertyStatus?: string;
+  listingStatus?: string;
+  verificationStatus?: string;
   city?: string;
   state?: string;
   pincode?: string;

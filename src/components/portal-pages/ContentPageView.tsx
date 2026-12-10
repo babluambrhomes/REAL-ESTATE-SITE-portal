@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Copy, ExternalLink, ImageOff, Loader2, PlusCircle } from "lucide-react";
 import toast from "react-hot-toast";
+import { resolvePropertyImageUrl } from "@/lib/features/property/propertyAdapter";
 import { useMyProperties } from "@/lib/features/property/useProperties";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
@@ -37,7 +38,9 @@ export default function PortalContentManager() {
         }
       }
 
-      for (const url of candidateUrls) {
+      for (const rawUrl of candidateUrls) {
+        const url = resolvePropertyImageUrl(rawUrl, "");
+        if (!url) continue;
         const dedupeKey = `${prop.id}::${url}`;
         if (seen.has(dedupeKey)) continue;
         seen.add(dedupeKey);
@@ -46,7 +49,7 @@ export default function PortalContentManager() {
           propertyTitle: prop.title,
           city: prop.city || "Listed Property",
           url,
-          mediaType: url === prop.featuredImage ? "Featured Photo" : "Gallery Image",
+          mediaType: rawUrl === prop.featuredImage ? "Featured Photo" : "Gallery Image",
         });
       }
     }

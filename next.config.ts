@@ -32,6 +32,14 @@ const nextConfig: NextConfig = {
         hostname: "firebasestorage.googleapis.com",
       },
       {
+        protocol: "https",
+        hostname: "**.cloudfront.net",
+      },
+      {
+        protocol: "https",
+        hostname: "**.amazonaws.com",
+      },
+      {
         protocol: "http",
         hostname: "localhost",
         port: "5000",

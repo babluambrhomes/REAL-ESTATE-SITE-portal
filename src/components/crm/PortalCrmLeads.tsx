@@ -26,6 +26,7 @@ import {
 } from "@/components/shared/PortalModals";
 import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
 import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
+import { LeadStatus } from "@/types";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { Can } from "@/components/auth/Can";
 import toast from "react-hot-toast";
@@ -113,9 +114,15 @@ export const PortalCrmLeads = ({
             CONTACTED: "Contacted",
             IN_PROGRESS: "Contacted",
             SITE_VISIT: "Site Visit",
+            CONFIRMED: "Site Visit",
+            RESCHEDULED: "Site Visit",
             NEGOTIATION: "Negotiation",
+            WON: "Converted",
+            COMPLETED: "Converted",
             CONVERTED: "Converted",
             CLOSED_WON: "Converted",
+            LOST: "Not Respond",
+            NO_SHOW: "Not Respond",
             NOT_RESPOND: "Not Respond",
             CANCELLED: "Not Respond",
             CLOSED_LOST: "Not Respond",
@@ -189,10 +196,16 @@ export const PortalCrmLeads = ({
               s?.SITE_VISIT ??
               mapped.filter((l) => l.status === "Site Visit").length,
             converted:
+              s?.won ??
+              s?.WON ??
               s?.converted ??
               s?.CONVERTED ??
               mapped.filter((l) => l.status === "Converted").length,
             cancelled:
+              s?.lost ??
+              s?.LOST ??
+              s?.noShow ??
+              s?.NO_SHOW ??
               s?.cancelled ??
               s?.CANCELLED ??
               s?.NOT_RESPOND ??
@@ -232,12 +245,13 @@ export const PortalCrmLeads = ({
       return;
     }
     const statusApiMap: Record<string, string> = {
-      New: "NEW",
-      Contacted: "CONTACTED",
-      "Site Visit": "SITE_VISIT",
-      Negotiation: "CONTACTED",
-      Converted: "CONVERTED",
-      "0 Respond": "NOT_RESPOND",
+      New: LeadStatus.NEW,
+      Contacted: LeadStatus.CONTACTED,
+      "Site Visit": LeadStatus.SITE_VISIT,
+      Negotiation: LeadStatus.NEGOTIATION,
+      Converted: LeadStatus.WON,
+      "0 Respond": LeadStatus.LOST,
+      "Not Respond": LeadStatus.LOST,
     };
     const previousLeads = leads;
     setContextMenuLeadId(null);

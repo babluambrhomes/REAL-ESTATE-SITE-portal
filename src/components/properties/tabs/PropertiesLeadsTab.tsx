@@ -14,14 +14,15 @@ interface PropertiesLeadsTabProps {
   onSelectLead?: (leadId: string) => void;
 }
 
-const LEAD_STATUS_FILTERS = ["All", "NEW", "CONTACTED", "SITE_VISIT", "CONVERTED"] as const;
+const LEAD_STATUS_FILTERS = ["All", "NEW", "CONTACTED", "SITE_VISIT", "NEGOTIATION", "WON"] as const;
 
 const STATUS_LABELS: Record<string, string> = {
   All: "All",
   NEW: "Fresh",
   CONTACTED: "Follow Up",
   SITE_VISIT: "Visit Scheduled",
-  CONVERTED: "Converted",
+  NEGOTIATION: "Negotiation",
+  WON: "Converted",
 };
 
 function mapEnquiryToLeadItem(enquiry: ApiEnquiry): PropertyLeadItem {
