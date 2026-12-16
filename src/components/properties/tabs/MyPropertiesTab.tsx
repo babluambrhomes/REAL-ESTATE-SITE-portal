@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import {
   Activity,
@@ -51,8 +52,12 @@ export function MyPropertiesTab({
   const myPropertiesQuery = useMyProperties();
   const { deleteProperty, updatePropertyStatus } = usePropertyMutations();
 
+  const searchParams = useSearchParams();
+  const urlSearchQuery = searchParams.get("search") ?? "";
   const [activeFilterTab, setActiveFilterTab] = useState("All");
-  const [searchVal, setSearchVal] = useState("");
+  const [localSearchVal, setLocalSearchVal] = useState<string | null>(null);
+  const searchVal = localSearchVal ?? urlSearchQuery;
+  const setSearchVal = (value: string) => setLocalSearchVal(value);
   const [filterType, setFilterType] = useState(DEFAULT_TYPE_FILTER);
   const [filterLocation, setFilterLocation] = useState(DEFAULT_LOCATION_FILTER);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -147,7 +152,7 @@ export function MyPropertiesTab({
     activeFilterTab !== "All";
 
   const resetFilters = () => {
-    setSearchVal("");
+    setLocalSearchVal("");
     setFilterType(DEFAULT_TYPE_FILTER);
     setFilterLocation(DEFAULT_LOCATION_FILTER);
     setActiveFilterTab("All");
@@ -604,7 +609,7 @@ export function MyPropertiesTab({
                         <button
                           type="button"
                           onClick={() => {
-                            onViewHealthScore?.(p.title);
+                            onViewHealthScore?.(propertyApi.isUUID(p.id) ? p.id : p.title);
                             setActiveMenuId(null);
                           }}
                           className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-50 font-medium transition-colors cursor-pointer text-left"
@@ -616,7 +621,7 @@ export function MyPropertiesTab({
                         <button
                           type="button"
                           onClick={() => {
-                            onViewDiagnosis?.(p.title);
+                            onViewDiagnosis?.(propertyApi.isUUID(p.id) ? p.id : p.title);
                             setActiveMenuId(null);
                           }}
                           className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-50 font-medium transition-colors cursor-pointer text-left"

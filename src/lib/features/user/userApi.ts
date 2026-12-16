@@ -11,9 +11,24 @@ export interface UpdateUserProfileInput {
   firstName?: string;
   lastName?: string;
   gender?: "MALE" | "FEMALE" | "OTHER";
+  dateOfBirth?: string;
+  addressLine?: string;
   city?: string;
   state?: string;
   country?: string;
+  pincode?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export function extractUserFromProfileResponse(res: unknown): User | null {
+  const payload = res as { data?: User | { user?: User } } | null | undefined;
+  const data = payload?.data;
+  if (!data || typeof data !== "object") return null;
+  if ("user" in data && data.user && typeof data.user === "object") {
+    return data.user;
+  }
+  return data as User;
 }
 
 export const userApi = {
@@ -29,8 +44,6 @@ export const userApi = {
 
   updateAvatar: (formData: FormData) =>
     apiClient
-      .put<UserProfileResponse>("/users/profile/avatar", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      })
+      .put<UserProfileResponse>("/users/profile/avatar", formData)
       .then((res) => res.data),
 };

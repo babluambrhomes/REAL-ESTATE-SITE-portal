@@ -13,6 +13,8 @@ interface MyProfileOverviewTabProps {
   form: AccountProfileForm;
   roleLabel: string;
   profilePercentage: number;
+  missingItems?: string[];
+  recommendedTab?: AccountTabId;
   isSummaryLoading: boolean;
   canUpdateProfile: boolean;
   onSelectTab: (tab: AccountTabId) => void;
@@ -67,6 +69,8 @@ export function MyProfileOverviewTab({
   form,
   roleLabel,
   profilePercentage,
+  missingItems = [],
+  recommendedTab = "personal-info",
   isSummaryLoading,
   canUpdateProfile,
   onSelectTab,
@@ -107,7 +111,9 @@ export function MyProfileOverviewTab({
             <h2 className="text-[22px] font-bold text-[#0B132B] truncate leading-tight">
               {form.fullName || "Complete your name"}
             </h2>
-            <p className="text-xs text-slate-500 font-medium">{roleLabel}</p>
+            <p className="text-xs text-slate-500 font-medium">
+              {form.headline ? `${roleLabel} · ${form.headline}` : roleLabel}
+            </p>
 
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 pt-2 text-[11.5px] text-slate-600 font-medium">
               <div className="flex items-center gap-1.5">
@@ -148,14 +154,16 @@ export function MyProfileOverviewTab({
               </span>
             </div>
             <p className="text-[11px] text-slate-500 leading-snug mt-1">
-              Complete your profile to build buyer trust and get more leads on Roofin.
+              {missingItems.length > 0
+                ? `${missingItems.length} items pending: ${missingItems.slice(0, 3).join(", ")}${missingItems.length > 3 ? ", ..." : ""}`
+                : "Complete your profile to build buyer trust and get more leads on Roofin."}
             </p>
             <button
               type="button"
-              onClick={() => onSelectTab("personal-info")}
+              onClick={() => onSelectTab(recommendedTab)}
               className="text-xs font-bold text-[#1865F2] hover:underline inline-block pt-0.5 cursor-pointer"
             >
-              Complete now →
+              {profilePercentage >= 100 ? "Review Profile →" : "Complete now →"}
             </button>
           </div>
         </div>
@@ -163,7 +171,7 @@ export function MyProfileOverviewTab({
         <div className="shrink-0 w-full sm:w-auto flex justify-end">
           <button
             type="button"
-            onClick={() => onSelectTab("personal-info")}
+            onClick={() => onSelectTab(recommendedTab)}
             className="px-5 py-2.5 rounded-lg bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto"
           >
             <Edit3 size={14} />
@@ -171,6 +179,33 @@ export function MyProfileOverviewTab({
           </button>
         </div>
       </div>
+
+      {missingItems.length > 0 && (
+        <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <span className="text-xs font-bold text-amber-900 block">
+              Pending items for 100% Profile Completion
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {missingItems.map((item) => (
+                <span
+                  key={item}
+                  className="px-2 py-0.5 rounded-md bg-white border border-amber-200 text-[10.5px] font-semibold text-amber-800"
+                >
+                  {item}
+                </span>
+              ))}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectTab(recommendedTab)}
+            className="px-4 py-2 rounded-lg bg-[#1865F2] hover:bg-blue-700 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+          >
+            Complete Next Step →
+          </button>
+        </div>
+      )}
 
       {/* Profile Sections List */}
       <div className="space-y-4">

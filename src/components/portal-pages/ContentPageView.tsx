@@ -1,18 +1,52 @@
 "use client";
 
-import { useMemo } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Copy, ExternalLink, ImageOff, Loader2, PlusCircle } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Building2,
+  Copy,
+  ExternalLink,
+  FileText,
+  HelpCircle,
+  Image as ImageIcon,
+  ImageOff,
+  Loader2,
+  MessageSquareText,
+  PlusCircle,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import { resolvePropertyImageUrl } from "@/lib/features/property/propertyAdapter";
 import { useMyProperties } from "@/lib/features/property/useProperties";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
+import { SellerBlogPostsManager } from "@/components/content/SellerBlogPostsManager";
+import { SellerFaqsManager } from "@/components/content/SellerFaqsManager";
+import { PropertyFaqsManager } from "@/components/content/PropertyFaqsManager";
+import { BuyerQuestionsManager } from "@/components/content/BuyerQuestionsManager";
+import { PageLoader } from "@/components/ui/PageLoader";
 
-export default function PortalContentManager() {
+type ContentTab = "media" | "blogs" | "faqs" | "property-faqs" | "questions";
+
+function PortalContentManagerInner() {
   const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const initialTab: ContentTab =
+    rawTab === "faqs"
+      ? "faqs"
+      : rawTab === "blogs"
+      ? "blogs"
+      : rawTab === "property-faqs"
+      ? "property-faqs"
+      : rawTab === "questions"
+      ? "questions"
+      : "media";
+  const [selectedTab, setSelectedTab] = useState<ContentTab | null>(null);
+  const activeTab = selectedTab ?? initialTab;
+
   const { userScope, can } = usePermissions();
   const { data: properties = [], isLoading } = useMyProperties();
 
@@ -67,29 +101,116 @@ export default function PortalContentManager() {
     }
   };
 
+  const switchTab = (tab: ContentTab) => {
+    setSelectedTab(tab);
+    router.replace(`${pathname}?tab=${tab}`, { scroll: false });
+  };
+
   return (
-    <div className="space-y-6 font-jakarta">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[22px] font-bold text-[#0B132B]">
-            Property Media &amp; Uploaded Assets ({mediaAssets.length})
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Photos and brochures uploaded across your posted properties
-          </p>
+    <div className="space-y-6 font-jakarta pb-12 antialiased">
+      {/* Header Banner & Tabs */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[20px] sm:text-[22px] font-bold text-[#0B132B]">
+              Content &amp; Assets Manager
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Manage your uploaded property media, blog articles, FAQs, and buyer Q&amp;A
+            </p>
+          </div>
+          {activeTab === "media" && can("property.create") && (
+            <Link
+              href={addNewHref}
+              className="self-start sm:self-auto px-4 py-2 rounded-xl bg-[#1865F2] text-white text-xs font-bold hover:bg-blue-700 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <PlusCircle size={14} />
+              <span>Post Property Media</span>
+            </Link>
+          )}
         </div>
-        {can("property.create") && (
-          <Link
-            href={addNewHref}
-            className="self-start sm:self-auto px-4 py-2 rounded-xl bg-[#1865F2] text-white text-xs font-bold hover:bg-blue-700 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          <button
+            type="button"
+            onClick={() => switchTab("media")}
+            className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+              activeTab === "media"
+                ? "bg-[#EAF2FF] border-[#1865F2] text-[#1865F2]"
+                : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+            }`}
           >
-            <PlusCircle size={14} />
-            <span>Post Property Media</span>
-          </Link>
-        )}
+            <ImageIcon size={14} />
+            <span>Property Media ({mediaAssets.length})</span>
+          </button>
+
+          {can("sellerProfile.read") && (
+            <>
+              <button
+                type="button"
+                onClick={() => switchTab("blogs")}
+                className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+                  activeTab === "blogs"
+                    ? "bg-[#EAF2FF] border-[#1865F2] text-[#1865F2]"
+                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <FileText size={14} />
+                <span>Blog Posts</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchTab("faqs")}
+                className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+                  activeTab === "faqs"
+                    ? "bg-[#EAF2FF] border-[#1865F2] text-[#1865F2]"
+                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <HelpCircle size={14} />
+                <span>Seller FAQs</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchTab("property-faqs")}
+                className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+                  activeTab === "property-faqs"
+                    ? "bg-[#EAF2FF] border-[#1865F2] text-[#1865F2]"
+                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <Building2 size={14} />
+                <span>Property FAQs</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchTab("questions")}
+                className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+                  activeTab === "questions"
+                    ? "bg-[#EAF2FF] border-[#1865F2] text-[#1865F2]"
+                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <MessageSquareText size={14} />
+                <span>Buyer Questions</span>
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
-      {isLoading ? (
+      {activeTab === "faqs" ? (
+        <SellerFaqsManager />
+      ) : activeTab === "property-faqs" ? (
+        <PropertyFaqsManager />
+      ) : activeTab === "questions" ? (
+        <BuyerQuestionsManager />
+      ) : activeTab === "blogs" ? (
+        <SellerBlogPostsManager />
+      ) : isLoading ? (
         <div className="py-12 flex items-center justify-center text-slate-500 gap-2 text-xs">
           <Loader2 size={18} className="animate-spin text-[#1865F2]" />
           <span>Loading property media...</span>
@@ -153,5 +274,13 @@ export default function PortalContentManager() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function PortalContentManager() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading content manager..." />}>
+      <PortalContentManagerInner />
+    </Suspense>
   );
 }

@@ -67,6 +67,8 @@ export interface PostPropertyFormState {
   pinCode: string;
   fullAddress: string;
   mapMode: MapViewMode;
+  latitude?: number;
+  longitude?: number;
 
   // Step 3: Details
   bhk: string;

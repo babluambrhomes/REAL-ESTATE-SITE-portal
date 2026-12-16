@@ -5,11 +5,14 @@ import {
   Briefcase,
   Building2,
   ChevronDown,
+  Clock,
   FileCheck,
   FileText,
   MapPin,
   Plus,
+  Sparkles,
   User,
+  Users,
   X,
 } from "lucide-react";
 import { STATE_OPTIONS } from "../constants";
@@ -141,6 +144,68 @@ export function BusinessInfoTab({
                     value={form.reraNumber}
                     placeholder="e.g. UPRERAAGT12345"
                     onChange={(e) => onChange("reraNumber", e.target.value)}
+                    className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
+                Profile Headline / Tagline
+              </label>
+              <div className="relative">
+                <Sparkles
+                  size={14}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={form.headline}
+                  onChange={(e) => onChange("headline", e.target.value)}
+                  placeholder="e.g. Trusted property consultant in Noida & NCR"
+                  className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
+                  Happy Clients Served
+                </label>
+                <div className="relative">
+                  <Users
+                    size={14}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.happyClientsCount}
+                    onChange={(e) => onChange("happyClientsCount", e.target.value)}
+                    placeholder="e.g. 150"
+                    className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
+                  Avg. Response Time (minutes)
+                </label>
+                <div className="relative">
+                  <Clock
+                    size={14}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={form.responseTimeMinutes}
+                    onChange={(e) => onChange("responseTimeMinutes", e.target.value)}
+                    placeholder="e.g. 30"
                     className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
                   />
                 </div>
@@ -284,6 +349,10 @@ export function BusinessInfoTab({
                     onChange={(e) => onChange("officeState", e.target.value)}
                     className="w-full h-11 px-3.5 pr-8 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white appearance-none cursor-pointer"
                   >
+                    {form.officeState &&
+                      !STATE_OPTIONS.includes(form.officeState as (typeof STATE_OPTIONS)[number]) && (
+                        <option value={form.officeState}>{form.officeState}</option>
+                      )}
                     {STATE_OPTIONS.map((stateOpt) => (
                       <option key={stateOpt} value={stateOpt}>
                         {stateOpt}

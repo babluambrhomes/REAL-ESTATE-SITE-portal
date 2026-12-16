@@ -27,6 +27,7 @@ import {
 import { getScopedPortalPath } from "@/lib/auth/access-control";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { useMyProperties } from "@/lib/features/property/useProperties";
+import { isPropertyLive } from "@/lib/features/property/propertyAdapter";
 import { crmApi, type ApiEnquiry, type ApiSiteVisit } from "@/lib/features/crm/crmApi";
 import { useAppSelector } from "@/store/hooks";
 
@@ -106,7 +107,9 @@ export default function PortalPerformanceDiagnosis() {
     const views = activeProperty?.viewsCount ?? 0;
     const enquiriesCount = propEnquiries.length;
     const visitsCount = propVisits.length;
-    const convertedCount = propEnquiries.filter((e) => e.status === "CONVERTED").length;
+    const convertedCount = propEnquiries.filter((e) =>
+      ["WON", "COMPLETED", "CONVERTED"].includes(e.status)
+    ).length;
     const likesCount = activeProperty?.likesCount ?? 0;
 
     const pct = (part: number, base: number) =>
@@ -217,11 +220,12 @@ export default function PortalPerformanceDiagnosis() {
         title: "Asking price not specified",
         desc: "Adding price helps listings appear in buyer budget searches.",
       },
-      activeProperty?.propertyStatus !== "ACTIVE" && {
-        icon: Layers,
-        title: `Listing status is ${activeProperty?.propertyStatus || "DRAFT"}`,
-        desc: "Activate listing visibility so verified buyers can send enquiries.",
-      },
+      activeProperty &&
+        !isPropertyLive(activeProperty) && {
+          icon: Layers,
+          title: `Listing verification is ${activeProperty.verificationStatus || activeProperty.listingStatus || activeProperty.propertyStatus || "PENDING"}`,
+          desc: "Complete KYC verification and admin publishing to go live for buyer enquiries.",
+        },
     ].filter(Boolean) as Array<{ icon: typeof Radio; title: string; desc: string }>;
 
     return {

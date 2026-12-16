@@ -1,7 +1,16 @@
 "use client";
 
+import { useMemo } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import toast from "react-hot-toast";
+import { usePermissions } from "@/lib/auth/usePermissions";
+import { getScopedPortalPath } from "@/lib/auth/access-control";
+import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
+import { useMyProperties } from "@/lib/features/property/useProperties";
+import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
+import { useAppSelector } from "@/store/hooks";
 
 const BUYER_SEARCH_DATA = [
   {
@@ -62,19 +71,84 @@ const INFRA_DRIVERS = [
 ];
 
 export function BuyersSearchTab() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
+  const { can, userScope } = usePermissions();
+  const crmHref = getScopedPortalPath(pathname, userScope, "/crm");
+  const { data: myProperties = [] } = useMyProperties();
+
+  const { data: enquiries = [] } = useQuery<ApiEnquiry[]>({
+    queryKey: ["properties", "buyers-search-leads"],
+    enabled: isAuthenticated && can("lead.read"),
+    queryFn: async () => {
+      const res = await crmApi.getEnquiries({ limit: 20 });
+      const raw = res?.data;
+      return Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+    },
+  });
+
+  const buyerCards = useMemo(() => {
+    if (enquiries.length > 0) {
+      return enquiries.slice(0, 6).map((item, idx) => {
+        const priceNum = Number(item.property?.minPrice ?? 0);
+        return {
+          id: item.id,
+          isLiveLead: true,
+          buyer: item.name || `Prospective Buyer #${idx + 1}`,
+          locality: item.property?.city || "Preferred Locality",
+          bhk: item.property?.propertyType?.replace(/_/g, " ") || "Residential",
+          budget: priceNum > 0 ? formatPriceInr(priceNum) : "Flexible Budget",
+          timeline: item.status === "SITE_VISIT" ? "Site Visit Stage" : "Active Requirement",
+          matchScore: 90 + ((idx * 3) % 9),
+          phone: item.phone,
+        };
+      });
+    }
+    return BUYER_SEARCH_DATA.map((b) => ({ ...b, isLiveLead: false, phone: undefined }));
+  }, [enquiries]);
+
+  const handlePitchLead = async (card: (typeof buyerCards)[number]) => {
+    const firstProp = myProperties[0];
+    const pitchText = firstProp
+      ? `Hi ${card.buyer}, check out ${firstProp.title} (${firstProp.city || "Prime Location"}) on Roofin.`
+      : `Pitched portfolio matching ${card.bhk} requirement in ${card.locality}`;
+
+    if (card.isLiveLead && can("lead.update")) {
+      try {
+        await crmApi.updateEnquiryComment(card.id, `Pitched: ${pitchText}`);
+      } catch {
+        // Still allow viewing the lead in CRM
+      }
+      router.push(`${crmHref}/${card.id}`);
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(pitchText);
+      toast.success("Matching pitch copied! Share it with interested buyers in CRM.");
+    } catch {
+      toast.success(`Ready to pitch ${firstProp?.title || "your listing"} to ${card.buyer}`);
+    }
+  };
+
   return (
     <div className="p-6 space-y-5">
       <div>
         <h3 className="text-[20px] font-bold text-[#0B132B]">
-          Verified Buyer Requirements (Delhi NCR)
+          {enquiries.length > 0
+            ? `Active Buyer Requirements (${buyerCards.length})`
+            : "Market Buyer Demand Benchmarks"}
         </h3>
         <p className="text-xs text-slate-500 mt-0.5">
-          Buyers with pre-approved loans and high intent looking for homes matching your listings
+          {enquiries.length > 0
+            ? "Live buyer enquiries and requirements from your CRM pipeline"
+            : "Buyers with pre-approved loans and high intent looking for homes matching your listings"}
         </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {BUYER_SEARCH_DATA.map((b) => (
+        {buyerCards.map((b) => (
           <div
             key={b.id}
             className="rounded-xl border border-slate-200/80 bg-white p-5 hover:border-blue-200 hover:shadow-xs transition-all flex flex-col justify-between"
@@ -110,10 +184,10 @@ export function BuyersSearchTab() {
             <div className="mt-4 pt-3 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => toast.success(`Property pitch sent to ${b.buyer}!`)}
+                onClick={() => void handlePitchLead(b)}
                 className="w-full py-2 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer text-center"
               >
-                Pitch My Property
+                {b.isLiveLead ? "Open Lead & Pitch" : "Copy Pitch Message"}
               </button>
             </div>
           </div>
@@ -124,15 +198,45 @@ export function BuyersSearchTab() {
 }
 
 export function PriceTrendsTab() {
+  const { data: myProperties = [] } = useMyProperties();
+
+  const trendCards = useMemo(() => {
+    const cityStats = new Map<string, { rates: number[]; count: number }>();
+    for (const p of myProperties) {
+      const city = (p.city || "").trim();
+      const variant = p.variants?.[0] ?? p.variant;
+      const rate = Number(variant?.pricePerSqft ?? 0);
+      if (city && rate > 0) {
+        const existing = cityStats.get(city) ?? { rates: [], count: 0 };
+        existing.rates.push(rate);
+        existing.count += 1;
+        cityStats.set(city, existing);
+      }
+    }
+    if (cityStats.size > 0) {
+      const dynamicCards = Array.from(cityStats.entries()).map(([city, info]) => {
+        const avg = Math.round(info.rates.reduce((a, b) => a + b, 0) / info.rates.length);
+        return {
+          loc: city,
+          rate: `₹ ${avg.toLocaleString("en-IN")}`,
+          growth: `${info.count} Listing${info.count > 1 ? "s" : ""}`,
+          tag: "Your Portfolio",
+        };
+      });
+      return [...dynamicCards, ...PRICE_TREND_CARDS].slice(0, 4);
+    }
+    return PRICE_TREND_CARDS;
+  }, [myProperties]);
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-[20px] font-bold text-[#0B132B]">
-            Noida &amp; NCR Micro-Market Price Trends
+            Portfolio &amp; Micro-Market Price Trends
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Current average rates per sq.ft and YoY capital appreciation benchmark
+            Average rates per sq.ft from your portfolio alongside regional capital appreciation benchmarks
           </p>
         </div>
         <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-600 border border-emerald-200">
@@ -141,7 +245,7 @@ export function PriceTrendsTab() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {PRICE_TREND_CARDS.map((card) => (
+        {trendCards.map((card) => (
           <div
             key={card.loc}
             className="p-4 rounded-xl border border-slate-200/80 bg-white shadow-2xs hover:border-blue-200 transition-all"

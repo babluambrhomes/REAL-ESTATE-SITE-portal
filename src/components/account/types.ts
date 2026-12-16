@@ -12,15 +12,20 @@ export interface AccountProfileForm {
   mobileNumber: string;
   emailAddress: string;
   altContact: string;
+  gender: "MALE" | "FEMALE" | "OTHER" | "";
+  dateOfBirth: string;
   addressLine1: string;
   addressLine2: string;
   city: string;
   stateName: string;
   pincode: string;
   avatarUrl: string;
+  publicSlug?: string;
+  logoUrl?: string;
 
   // Business
   agencyName: string;
+  headline: string;
   professionalType: string;
   yearsExperience: string;
   reraNumber: string;
@@ -32,12 +37,16 @@ export interface AccountProfileForm {
   officeState: string;
   officePincode: string;
   aboutBusiness: string;
+  happyClientsCount: string;
+  responseTimeMinutes: string;
 
   // Public Profile
   coverPhoto: string;
   aboutPublicBusiness: string;
   specializations: string[];
   languages: string[];
+  showContactToBuyers: boolean;
+  isAvailable: boolean;
   linkedinUrl: string;
   youtubeUrl: string;
   instagramUrl: string;

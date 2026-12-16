@@ -1,9 +1,11 @@
 "use client";
 
+import { Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { PortalProperties } from "@/components/properties/PortalProperties";
+import { PageLoader } from "@/components/ui/PageLoader";
 
-export default function OrganizationPropertiesPage() {
+function OrganizationPropertiesContent() {
   const router = useRouter();
 
   return (
@@ -25,5 +27,13 @@ export default function OrganizationPropertiesPage() {
       }
       onSelectLead={(leadId) => router.push(`/organization/crm/${leadId}`)}
     />
+  );
+}
+
+export default function OrganizationPropertiesPage() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading properties..." />}>
+      <OrganizationPropertiesContent />
+    </Suspense>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import {
   Building,
@@ -13,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { PreviewAsSellerModal } from "@/components/shared/PortalModals";
+import { getScopedPortalPath } from "@/lib/auth/access-control";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { MyPropertiesTab } from "./tabs/MyPropertiesTab";
 import {
@@ -44,7 +46,10 @@ export const PortalProperties = ({
   initialNavTab,
   onSelectLead,
 }: PortalPropertiesProps) => {
-  const { can } = usePermissions();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { can, userScope } = usePermissions();
+  const propertiesBaseHref = getScopedPortalPath(pathname, userScope, "/property");
   const [selectedNavTab, setSelectedNavTab] = useState<string | null>(null);
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [previewProperty, setPreviewProperty] = useState<PropertyListItem | null>(null);
@@ -124,6 +129,13 @@ export const PortalProperties = ({
       <PreviewAsSellerModal
         isOpen={previewModalOpen}
         onClose={() => setPreviewModalOpen(false)}
+        onOpenPreview={(mode) => {
+          if (!previewProperty?.id) return;
+          setPreviewModalOpen(false);
+          router.push(
+            `${propertiesBaseHref}/${encodeURIComponent(previewProperty.id)}/preview?mode=${mode}`
+          );
+        }}
         property={
           previewProperty
             ? {

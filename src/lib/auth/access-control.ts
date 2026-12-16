@@ -230,6 +230,7 @@ export const ACTION_RULES = {
   "media.delete": "media:delete",
   "review.read": "review:read",
   "review.reply": "review:reply",
+  "faq.manage": "faq:manage",
   "notification.read": "notification:read",
   "notification.update": "notification:update",
   "settings.read": "settings:read",

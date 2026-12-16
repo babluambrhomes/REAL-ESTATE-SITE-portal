@@ -1,16 +1,16 @@
 "use client";
 
-import { Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Download, Upload } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Download } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/components/auth/Can";
 import { PageLoader } from "@/components/ui/PageLoader";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { useDashboardSummary } from "@/lib/features/dashboard/useDashboardSummary";
 import { sellerApi, type SellerProfile } from "@/lib/features/seller/sellerApi";
-import { userApi } from "@/lib/features/user/userApi";
+import { extractUserFromProfileResponse, userApi } from "@/lib/features/user/userApi";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { updateUser } from "@/store/slice/authSlice";
 import { ACCOUNT_STEPPER } from "@/components/account/constants";
@@ -19,6 +19,7 @@ import {
   computeProfileCompletionPercent,
   DEFAULT_AVATAR_URL,
   extractAccountApiError,
+  getIncompleteAccountTab,
   isAccountTabId,
   resolveSafeAccountImage,
   saveStoredAccountDraft,
@@ -40,6 +41,7 @@ interface AccountWorkspaceProps {
 function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspaceProps) {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const user = useAppSelector((state) => state.auth.user);
   const { can, canAny, canPath, workspace } = usePermissions();
   const safeReturnTo =
@@ -50,16 +52,36 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
 
   const canUpdateProfile = can("sellerProfile.update");
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const editedKeysRef = useRef<Set<keyof AccountProfileForm>>(new Set());
 
   const [activeTab, setActiveTab] = useState<AccountTabId>(() => initialTab);
   const [form, setForm] = useState<AccountProfileForm>(() => initialForm);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Hydrate freshly fetched server values into untouched fields without remounting/losing activeTab.
+  useEffect(() => {
+    setForm((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      (Object.keys(initialForm) as Array<keyof AccountProfileForm>).forEach((key) => {
+        if (editedKeysRef.current.has(key)) return;
+        const serverVal = initialForm[key];
+        if (JSON.stringify(prev[key]) !== JSON.stringify(serverVal)) {
+          (next as Record<string, unknown>)[key] = serverVal;
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [initialForm]);
+
   const localPercentage = computeProfileCompletionPercent(form);
   const profilePercentage =
-    dashboardSummary?.profile.percentage && dashboardSummary.profile.percentage > 0
+    dashboardSummary?.profile.percentage !== undefined
       ? dashboardSummary.profile.percentage
       : localPercentage;
+  const missingItems = dashboardSummary?.profile.missing ?? [];
+  const recommendedTab = getIncompleteAccountTab(dashboardSummary, user);
 
   const roleLabel =
     workspace?.roles?.[0]?.name ||
@@ -69,8 +91,16 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
 
   const updateFormField = useCallback(
     <K extends keyof AccountProfileForm>(key: K, value: AccountProfileForm[K]) => {
+      editedKeysRef.current.add(key);
       setForm((prev) => {
         const next = { ...prev, [key]: value };
+        if (key === "aboutBusiness") {
+          editedKeysRef.current.add("aboutPublicBusiness");
+          next.aboutPublicBusiness = value as string;
+        } else if (key === "aboutPublicBusiness") {
+          editedKeysRef.current.add("aboutBusiness");
+          next.aboutBusiness = value as string;
+        }
         saveStoredAccountDraft(next);
         return next;
       });
@@ -102,33 +132,94 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
     saveStoredAccountDraft(form);
 
     try {
-      await userApi.updateProfile({
+      const personalAddress = [form.addressLine1.trim(), form.addressLine2.trim()]
+        .filter(Boolean)
+        .join(", ");
+      const personalPincode = form.pincode.replace(/\D/g, "");
+      const officeAddress = [form.officeAddressLine1.trim(), form.officeAddressLine2.trim()]
+        .filter(Boolean)
+        .join(", ");
+      const officePincode = form.officePincode.replace(/\D/g, "");
+      const parsedExp = parseInt(form.yearsExperience.replace(/\D/g, ""), 10);
+      const parsedHappyClients = parseInt(form.happyClientsCount.replace(/\D/g, ""), 10);
+      const parsedResponseMins = parseInt(form.responseTimeMinutes.replace(/\D/g, ""), 10);
+      const aboutText = (form.aboutPublicBusiness || form.aboutBusiness).trim();
+
+      const normalizedDob = /^\d{4}-\d{2}-\d{2}$/.test(form.dateOfBirth.trim())
+        ? `${form.dateOfBirth.trim()}T00:00:00.000Z`
+        : form.dateOfBirth.trim() || undefined;
+
+      const userProfileRes = await userApi.updateProfile({
         firstName,
         lastName,
+        ...(form.gender ? { gender: form.gender } : {}),
+        ...(normalizedDob ? { dateOfBirth: normalizedDob } : {}),
+        ...(personalAddress ? { addressLine: personalAddress } : {}),
         ...(form.city.trim() ? { city: form.city.trim() } : {}),
         ...(form.stateName.trim() ? { state: form.stateName.trim() } : {}),
+        country: "India",
+        ...(personalPincode.length === 6 ? { pincode: personalPincode } : {}),
       });
+
+      const sellerAddress = officeAddress || personalAddress;
+      const sellerCity = form.officeCity.trim() || form.city.trim();
+      const sellerState = form.officeState.trim() || form.stateName.trim();
+      const sellerPincode = officePincode.length === 6 ? officePincode : personalPincode;
+      const sellerHeadline =
+        form.headline.trim() || form.agencyName.trim() || form.professionalType.trim();
 
       await sellerApi.updateMyProfile({
         name: form.fullName.trim(),
-        ...(form.reraNumber.trim() ? { reraNumber: form.reraNumber.trim() } : {}),
+        ...(sellerHeadline ? { headline: sellerHeadline } : {}),
+        ...(aboutText ? { about: aboutText } : {}),
+        ...(!Number.isNaN(parsedExp) && parsedExp >= 0 ? { experienceYears: parsedExp } : {}),
+        ...(form.specializations.length > 0 ? { specializations: form.specializations } : {}),
+        ...(form.languages.length > 0 ? { languages: form.languages } : {}),
+        ...(sellerAddress ? { addressLine: sellerAddress } : {}),
+        ...(sellerCity ? { city: sellerCity } : {}),
+        ...(sellerState ? { state: sellerState } : {}),
+        country: "India",
+        ...(sellerPincode.length === 6 ? { pincode: sellerPincode } : {}),
         ...(form.mobileNumber.trim() ? { contactPhone: form.mobileNumber.trim() } : {}),
         ...(form.emailAddress.trim() ? { contactEmail: form.emailAddress.trim() } : {}),
-        ...(form.agencyName.trim()
-          ? { organization: { name: form.agencyName.trim() } }
+        showContactToBuyers: form.showContactToBuyers,
+        isAvailable: form.isAvailable,
+        ...(!Number.isNaN(parsedHappyClients) && parsedHappyClients >= 0
+          ? { happyClientsCount: parsedHappyClients }
+          : {}),
+        ...(!Number.isNaN(parsedResponseMins) && parsedResponseMins > 0
+          ? { responseTimeMinutes: parsedResponseMins }
           : {}),
       });
 
-      dispatch(
-        updateUser({
-          person: {
-            ...(user?.person ?? { firstName, lastName, avatarUrl: null }),
-            firstName,
-            lastName,
-            city: form.city.trim() || user?.person?.city,
-          },
-        })
-      );
+      const updatedServerUser = extractUserFromProfileResponse(userProfileRes);
+      if (updatedServerUser) {
+        dispatch(updateUser(updatedServerUser));
+      } else {
+        dispatch(
+          updateUser({
+            person: {
+              ...(user?.person ?? { firstName, lastName, avatarUrl: null }),
+              firstName,
+              lastName,
+              gender: form.gender || user?.person?.gender,
+              dateOfBirth: form.dateOfBirth || user?.person?.dateOfBirth,
+              addressLine: personalAddress || user?.person?.addressLine,
+              city: form.city.trim() || user?.person?.city,
+              state: form.stateName.trim() || user?.person?.state,
+              pincode: personalPincode || user?.person?.pincode,
+              ...(aboutText ? { bio: aboutText } : {}),
+            },
+          })
+        );
+      }
+
+      editedKeysRef.current.clear();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["seller", "me"] }),
+        queryClient.invalidateQueries({ queryKey: ["user", "profile"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+      ]);
 
       toast.success("Profile saved successfully!");
       if (nextTab) {
@@ -147,27 +238,63 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
     if (!file) return;
     e.target.value = "";
 
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
+      toast.error("Only JPG, PNG, or WEBP image files are allowed.");
+      return;
+    }
+
+    const previousAvatarUrl = form.avatarUrl;
     const previewUrl = URL.createObjectURL(file);
     updateFormField("avatarUrl", previewUrl);
 
     const formData = new FormData();
     formData.append("avatar", file);
 
+    let replacedPreview = false;
     try {
       const res = await userApi.updateAvatar(formData);
-      const updatedUser = res?.data;
-      if (updatedUser) {
+      const rawData = res?.data as
+        | { avatarUrl?: string; url?: string; person?: { avatarUrl?: string }; user?: { person?: { avatarUrl?: string } } }
+        | undefined;
+      const serverAvatarUrl =
+        rawData?.person?.avatarUrl ||
+        rawData?.user?.person?.avatarUrl ||
+        rawData?.avatarUrl ||
+        rawData?.url;
+      const updatedUser = extractUserFromProfileResponse(res);
+      if (updatedUser && (updatedUser.id || updatedUser.email || updatedUser.person)) {
         dispatch(updateUser(updatedUser));
-        if (updatedUser.person?.avatarUrl) {
-          updateFormField(
-            "avatarUrl",
-            resolveSafeAccountImage(updatedUser.person.avatarUrl, DEFAULT_AVATAR_URL)
-          );
-        }
+      } else if (serverAvatarUrl && user?.person) {
+        dispatch(
+          updateUser({
+            person: {
+              ...user.person,
+              avatarUrl: serverAvatarUrl,
+            },
+          })
+        );
       }
+      if (typeof serverAvatarUrl === "string" && serverAvatarUrl.trim()) {
+        updateFormField(
+          "avatarUrl",
+          resolveSafeAccountImage(serverAvatarUrl, DEFAULT_AVATAR_URL)
+        );
+        replacedPreview = true;
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["user", "profile"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+      ]);
       toast.success("Profile photo updated!");
     } catch (err) {
+      updateFormField("avatarUrl", previousAvatarUrl);
+      replacedPreview = true;
       toast.error(extractAccountApiError(err, "Could not upload profile photo."));
+    } finally {
+      if (replacedPreview) {
+        setTimeout(() => URL.revokeObjectURL(previewUrl), 250);
+      }
     }
   };
 
@@ -219,22 +346,16 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
               </span>
             </button>
           )}
-          <Can action="lead.update">
+          {canUpdateProfile && (
             <button
               type="button"
-              onClick={() => {
-                const input = document.createElement("input");
-                input.type = "file";
-                input.accept = ".csv,.xlsx";
-                input.onchange = () => toast.success("Leads file selected for import!");
-                input.click();
-              }}
-              className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs flex items-center gap-1.5 cursor-pointer transition-colors"
+              onClick={() => void handleSaveProfile()}
+              disabled={isSaving}
+              className="px-4 py-2 rounded-lg bg-[#1865F2] hover:bg-blue-700 text-xs font-bold text-white shadow-2xs flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
             >
-              <Upload size={14} className="text-slate-500" />
-              <span>Import Leads</span>
+              <span>{isSaving ? "Saving..." : "Save Profile"}</span>
             </button>
-          </Can>
+          )}
 
           <Can anyOf={["sellerProfile.read", "report.export"]}>
             <button
@@ -289,6 +410,8 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
           form={form}
           roleLabel={roleLabel}
           profilePercentage={profilePercentage}
+          missingItems={missingItems}
+          recommendedTab={recommendedTab}
           isSummaryLoading={isSummaryLoading}
           canUpdateProfile={canUpdateProfile}
           onSelectTab={setActiveTab}
@@ -355,7 +478,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
       <input
         ref={avatarInputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         onChange={handleAvatarSelected}
         className="hidden"
       />
@@ -365,6 +488,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
 
 function AccountSettingsInner() {
   const searchParams = useSearchParams();
+  const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const workspaceId = useAppSelector((state) => state.workspace.selectedWorkspaceId);
@@ -373,6 +497,25 @@ function AccountSettingsInner() {
   const paramTab = searchParams.get("tab");
   const initialTab: AccountTabId = isAccountTabId(paramTab) ? paramTab : "my-profile";
   const returnTo = searchParams.get("returnTo");
+
+  const userProfileQuery = useQuery({
+    queryKey: ["user", "profile", user?.id ?? "anon"],
+    enabled: isAuthenticated,
+    queryFn: async () => {
+      try {
+        const res = await userApi.getProfile();
+        return extractUserFromProfileResponse(res);
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  useEffect(() => {
+    if (userProfileQuery.data) {
+      dispatch(updateUser(userProfileQuery.data));
+    }
+  }, [dispatch, userProfileQuery.data]);
 
   const sellerProfileQuery = useQuery<SellerProfile | null>({
     queryKey: ["seller", "me", workspaceId ?? "individual"],
@@ -387,8 +530,9 @@ function AccountSettingsInner() {
     },
   });
 
-  const sessionKey = `${user?.id ?? "anon"}-${initialTab}-${sellerProfileQuery.dataUpdatedAt}`;
-  const initialForm = buildInitialAccountForm(user, sellerProfileQuery.data);
+  const resolvedUser = userProfileQuery.data ?? user;
+  const sessionKey = `${user?.id ?? "anon"}-${initialTab}`;
+  const initialForm = buildInitialAccountForm(resolvedUser, sellerProfileQuery.data);
 
   return (
     <AccountWorkspace

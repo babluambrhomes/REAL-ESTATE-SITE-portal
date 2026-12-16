@@ -58,7 +58,15 @@ export interface Person {
   firstName: string;
   lastName: string;
   avatarUrl: string | null;
+  gender?: "MALE" | "FEMALE" | "OTHER" | null;
+  dateOfBirth?: string | null;
+  addressLine?: string | null;
   city?: string;
+  state?: string | null;
+  country?: string | null;
+  pincode?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   bio?: string;
 }
 

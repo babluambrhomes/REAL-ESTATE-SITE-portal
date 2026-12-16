@@ -10,6 +10,7 @@ import { Can } from "@/components/auth/Can";
 import { useMyProperties } from "@/lib/features/property/useProperties";
 import {
   formatPriceInr,
+  isPropertyLive,
   resolvePropertyImageUrl,
 } from "@/lib/features/property/propertyAdapter";
 import { usePermissions } from "@/lib/auth/usePermissions";
@@ -71,7 +72,13 @@ export function PropertiesProjectsTab() {
           prices: !Number.isNaN(priceNum) && priceNum > 0 ? [priceNum] : [],
           total: 1,
           sold: isSold ? 1 : 0,
-          status: p.propertyStatus || "ACTIVE",
+          status: isPropertyLive(p)
+            ? "Live"
+            : isSold
+              ? p.propertyStatus === "RENTED"
+                ? "Rented"
+                : "Sold"
+              : "Under Review",
           image: imgUrl,
         });
       }
@@ -236,7 +243,7 @@ export function PropertiesProjectsTab() {
 
                 <div className="mt-4 pt-3 border-t border-slate-100">
                   <Link
-                    href={propertiesHref}
+                    href={`${propertiesHref}?search=${encodeURIComponent(proj.name)}`}
                     className="block w-full py-2 rounded-xl bg-[#EAF2FF] hover:bg-blue-100 text-[#1865F2] text-xs font-bold transition-colors text-center"
                   >
                     Manage Listings

@@ -49,15 +49,34 @@ export const PLOT_SUBTYPES = [
 ];
 
 export const POPULAR_LOCATIONS = [
-  { label: "Greater Noida West", city: "Greater Noida", state: "Uttar Pradesh" },
-  { label: "Noida Extension", city: "Greater Noida", state: "Uttar Pradesh" },
-  { label: "Sector 150", city: "Noida", state: "Uttar Pradesh" },
-  { label: "Sector 62", city: "Noida", state: "Uttar Pradesh" },
-  { label: "Gaur City", city: "Greater Noida", state: "Uttar Pradesh" },
-  { label: "DLF Phase 4", city: "Gurugram", state: "Haryana" },
-  { label: "Dwarka Sector 12", city: "Delhi", state: "Delhi" },
-  { label: "Indirapuram", city: "Ghaziabad", state: "Uttar Pradesh" },
+  { label: "Greater Noida West", city: "Greater Noida", state: "Uttar Pradesh", lat: 28.6061, lng: 77.4375 },
+  { label: "Noida Extension", city: "Greater Noida", state: "Uttar Pradesh", lat: 28.5985, lng: 77.4502 },
+  { label: "Sector 150", city: "Noida", state: "Uttar Pradesh", lat: 28.4307, lng: 77.4793 },
+  { label: "Sector 62", city: "Noida", state: "Uttar Pradesh", lat: 28.6279, lng: 77.3649 },
+  { label: "Gaur City", city: "Greater Noida", state: "Uttar Pradesh", lat: 28.6079, lng: 77.4293 },
+  { label: "DLF Phase 4", city: "Gurugram", state: "Haryana", lat: 28.4682, lng: 77.0815 },
+  { label: "Dwarka Sector 12", city: "Delhi", state: "Delhi", lat: 28.5923, lng: 77.0405 },
+  { label: "Indirapuram", city: "Ghaziabad", state: "Uttar Pradesh", lat: 28.6415, lng: 77.3714 },
 ];
+
+export const CITY_COORDINATES: Record<string, { lat: number; lng: number }> = {
+  "Greater Noida": { lat: 28.4744, lng: 77.504 },
+  Noida: { lat: 28.5355, lng: 77.391 },
+  Ghaziabad: { lat: 28.6692, lng: 77.4538 },
+  Lucknow: { lat: 26.8467, lng: 80.9462 },
+  Gurugram: { lat: 28.4595, lng: 77.0266 },
+  Faridabad: { lat: 28.4089, lng: 77.3178 },
+  Delhi: { lat: 28.6139, lng: 77.209 },
+  Mumbai: { lat: 19.076, lng: 72.8777 },
+  Pune: { lat: 18.5204, lng: 73.8567 },
+  Bengaluru: { lat: 12.9716, lng: 77.5946 },
+  Hyderabad: { lat: 17.385, lng: 78.4867 },
+  Chennai: { lat: 13.0827, lng: 80.2707 },
+  Ahmedabad: { lat: 23.0225, lng: 72.5714 },
+  Jaipur: { lat: 26.9124, lng: 75.7873 },
+  Chandigarh: { lat: 30.7333, lng: 76.7794 },
+  Kolkata: { lat: 22.5726, lng: 88.3639 },
+};
 
 export const CITY_TO_STATE: Record<string, string> = {
   "Greater Noida": "Uttar Pradesh",
@@ -253,6 +272,8 @@ export const INITIAL_POST_PROPERTY_STATE: PostPropertyFormState = {
   pinCode: "",
   fullAddress: "",
   mapMode: "map",
+  latitude: 28.4744,
+  longitude: 77.504,
 
   bhk: "3 BHK",
   builtUpArea: "",

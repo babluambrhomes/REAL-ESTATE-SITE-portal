@@ -1,9 +1,11 @@
 "use client";
 
+import { Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { PortalProperties } from "@/components/properties/PortalProperties";
+import { PageLoader } from "@/components/ui/PageLoader";
 
-export default function SellerPropertiesPage() {
+function SellerPropertiesContent() {
   const router = useRouter();
 
   return (
@@ -25,5 +27,13 @@ export default function SellerPropertiesPage() {
       }
       onSelectLead={(leadId) => router.push(`/seller/crm/${leadId}`)}
     />
+  );
+}
+
+export default function SellerPropertiesPage() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading properties..." />}>
+      <SellerPropertiesContent />
+    </Suspense>
   );
 }

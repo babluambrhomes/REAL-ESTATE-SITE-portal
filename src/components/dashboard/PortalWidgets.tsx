@@ -2,20 +2,20 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronDown, MapPin } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
 import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
 import {
+  formatPriceInr,
   isPropertyLive,
-  resolvePropertyImageUrl,
 } from "@/lib/features/property/propertyAdapter";
 import { useMyProperties } from "@/lib/features/property/useProperties";
-import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
 import { useAppSelector } from "@/store/hooks";
+import type { PortalPropertyRecord } from "@/types";
+import { PortfolioSpotlightMap } from "./PortfolioSpotlightMap";
 
 interface PortalWidgetsProps {
   onPostProperty: () => void;
@@ -25,18 +25,27 @@ interface PortalWidgetsProps {
 const STATUS_BADGE_MAP: Record<string, { label: string; style: string }> = {
   NEW: { label: "New", style: "bg-[#EAF2FF] text-[#1865F2]" },
   CONTACTED: { label: "Contacted", style: "bg-[#FEF3C7] text-[#D97706]" },
-  SITE_VISIT: { label: "Site Visit", style: "bg-[#E8F8F0] text-[#00BA63]" },
+  SITE_VISIT: { label: "Site Visit", style: "bg-[#F3E8FF] text-[#7E22CE]" },
+  CONFIRMED: { label: "Confirmed", style: "bg-[#E8F8F0] text-[#00BA63]" },
+  RESCHEDULED: { label: "Rescheduled", style: "bg-[#FEF3C7] text-[#D97706]" },
+  NEGOTIATION: { label: "Negotiation", style: "bg-[#E0F2FE] text-[#0369A1]" },
+  WON: { label: "Converted", style: "bg-emerald-50 text-emerald-700" },
+  COMPLETED: { label: "Completed", style: "bg-emerald-50 text-emerald-700" },
   CONVERTED: { label: "Converted", style: "bg-emerald-50 text-emerald-700" },
+  LOST: { label: "No Reply", style: "bg-[#FFE4E6] text-[#E11D48]" },
+  NO_SHOW: { label: "No Show", style: "bg-[#FFE4E6] text-[#E11D48]" },
   NOT_RESPOND: { label: "No Reply", style: "bg-[#FFE4E6] text-[#E11D48]" },
   CANCELLED: { label: "Cancelled", style: "bg-[#FFE4E6] text-[#E11D48]" },
 };
 
 export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsProps) => {
   const pathname = usePathname();
+  const router = useRouter();
   const { can, canAny, userScope, isOperations } = usePermissions();
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const workspaceId = useAppSelector((s) => s.workspace.selectedWorkspaceId);
   const [selectedCity, setSelectedCity] = useState("All Cities");
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
 
   const { data: myProperties = [] } = useMyProperties();
 
@@ -60,24 +69,28 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
     return ["All Cities", ...Array.from(cities)];
   }, [myProperties]);
 
-  const featuredProperty = useMemo(() => {
-    const pool =
+  const filteredSpotlightProperties = useMemo(
+    () =>
       selectedCity === "All Cities"
         ? myProperties
-        : myProperties.filter((p) => p.city === selectedCity);
-    return pool.find((p) => isPropertyLive(p)) ?? pool[0] ?? null;
-  }, [myProperties, selectedCity]);
+        : myProperties.filter((p) => p.city === selectedCity),
+    [myProperties, selectedCity]
+  );
+
+  const featuredProperty = useMemo<PortalPropertyRecord | null>(() => {
+    if (selectedPropertyId) {
+      const chosen = filteredSpotlightProperties.find((p) => p.id === selectedPropertyId);
+      if (chosen) return chosen;
+    }
+    return (
+      filteredSpotlightProperties.find((p) => isPropertyLive(p)) ??
+      filteredSpotlightProperties[0] ??
+      null
+    );
+  }, [filteredSpotlightProperties, selectedPropertyId]);
 
   const propertiesHref = getScopedPortalPath(pathname, userScope, "/property");
-  const featuredImage = resolvePropertyImageUrl(
-    featuredProperty?.featuredImage ||
-      featuredProperty?.variant?.images?.[0]?.url ||
-      featuredProperty?.variants?.[0]?.images?.[0]?.url
-  );
-  const featuredMinPrice =
-    featuredProperty?.minPrice !== undefined && featuredProperty?.minPrice !== null
-      ? Number(featuredProperty.minPrice)
-      : NaN;
+  const crmHref = getScopedPortalPath(pathname, userScope, "/crm");
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 font-jakarta">
@@ -121,7 +134,11 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
               return (
                 <div
                   key={item.id}
-                  onClick={() => onSelectView?.("crm-leads")}
+                  onClick={() =>
+                    isOperations
+                      ? onSelectView?.("crm-leads")
+                      : router.push(`${crmHref}/${encodeURIComponent(item.id)}`)
+                  }
                   className="flex items-center justify-between gap-3 py-2.5 hover:bg-slate-50/60 px-1 rounded-xl transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -172,74 +189,15 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
           </div>
         </div>
 
-        <div className="relative w-full h-[290px] rounded-xl overflow-hidden border border-slate-200/80 bg-slate-100 mt-2">
-          <div className="absolute inset-0">
-            <Image
-              src="/images/map-overview-exact.png"
-              alt="Market Overview Map"
-              fill
-              sizes="(max-width: 1024px) 100vw, 33vw"
-              className="object-cover"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = "/images/delhi-ncr-map-figma.png";
-              }}
-            />
-          </div>
-
-          {featuredProperty ? (
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[225px] bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden z-10 p-2.5">
-              <div className="relative w-full h-22 rounded-xl overflow-hidden mb-2 bg-slate-100">
-                <Image
-                  src={featuredImage}
-                  alt={featuredProperty.title}
-                  fill
-                  sizes="225px"
-                  className="object-cover"
-                />
-              </div>
-
-              <span className="inline-block px-2 py-0.5 rounded-full bg-[#EAF2FF] text-[#1865F2] text-[9.5px] font-semibold mb-1">
-                {featuredProperty.propertyType || "Property"}
-                {!Number.isNaN(featuredMinPrice) ? ` • ${formatPriceInr(featuredMinPrice)}` : ""}
-              </span>
-
-              <h5 className="text-[12px] font-bold text-[#0B132B] truncate leading-tight">
-                {featuredProperty.title}
-              </h5>
-              <p className="text-[10.5px] text-slate-500 flex items-center gap-1 truncate mt-0.5">
-                <MapPin size={11} className="text-[#1865F2] shrink-0" />
-                <span>
-                  {[featuredProperty.addressLine, featuredProperty.city].filter(Boolean).join(", ") || "Location listed"}
-                </span>
-              </p>
-
-              {!isOperations && can("property.read") && (
-                <Link
-                  href={propertiesHref}
-                  className="mt-2.5 block w-full py-1.5 text-center bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-[11px] rounded-lg transition-colors shadow-2xs"
-                >
-                  View Details ➔
-                </Link>
-              )}
-            </div>
-          ) : (
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[225px] bg-white/95 rounded-2xl shadow-xl border border-slate-200 z-10 p-4 text-center space-y-2">
-              <p className="text-xs font-bold text-[#0B132B]">No properties posted yet</p>
-              <p className="text-[11px] text-slate-500">
-                Post your first listing to track buyer demand here.
-              </p>
-              {!isOperations && can("property.create") && (
-                <button
-                  type="button"
-                  onClick={onPostProperty}
-                  className="w-full py-1.5 bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-[11px] rounded-lg transition-colors cursor-pointer"
-                >
-                  Post Property
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+        <PortfolioSpotlightMap
+          properties={filteredSpotlightProperties}
+          activeProperty={featuredProperty}
+          onSelectProperty={(p) => setSelectedPropertyId(p.id)}
+          propertiesHref={propertiesHref}
+          canReadProperty={!isOperations && can("property.read")}
+          onPostProperty={onPostProperty}
+          canCreateProperty={!isOperations && can("property.create")}
+        />
       </div>
 
       {/* 3. Quick Actions 6-Grid (Span 4) */}

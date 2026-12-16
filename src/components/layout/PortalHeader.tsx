@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +11,10 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { useDashboardSummary } from "@/lib/features/dashboard/useDashboardSummary";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
-import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
+import { crmApi, type ApiEnquiry, type ApiFollowUp } from "@/lib/features/crm/crmApi";
+import { useMyProperties } from "@/lib/features/property/useProperties";
+import { formatPriceInr, isPropertyLive } from "@/lib/features/property/propertyAdapter";
+import { getIncompleteAccountTab } from "@/components/account/helpers";
 
 interface PortalHeaderProps {
   onSearch?: (query: string) => void;
@@ -24,17 +27,51 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
   const pathname = usePathname();
 
   const [searchVal, setSearchVal] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
   const [markedAllRead, setMarkedAllRead] = useState(false);
 
   const { data: dashboardSummary, isLoading: isSummaryLoading } = useDashboardSummary();
   const { can, canAny, userScope, isOperations } = usePermissions();
-  const profilePercentage = dashboardSummary?.profile.percentage;
+  const { data: myProperties = [] } = useMyProperties();
+
+  const fallbackCompletion = useMemo(() => {
+    const checks = [
+      Boolean(user?.person?.firstName),
+      Boolean(user?.person?.city),
+      Boolean(user?.email),
+      Boolean(user?.phone),
+      dashboardSummary?.kyc.status === "VERIFIED",
+    ];
+    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  }, [user, dashboardSummary]);
+
+  const profilePercentage =
+    dashboardSummary?.profile.percentage !== undefined
+      ? dashboardSummary.profile.percentage
+      : fallbackCompletion;
 
   const crmHref = getScopedPortalPath(pathname, userScope, "/crm");
   const propertyHref = getScopedPortalPath(pathname, userScope, "/property");
   const accountHref = getScopedPortalPath(pathname, userScope, "/account");
+
+  const completeProfileHref = useMemo(() => {
+    const tab = getIncompleteAccountTab(dashboardSummary, user);
+    return tab === "my-profile" ? accountHref : `${accountHref}?tab=${tab}`;
+  }, [accountHref, dashboardSummary, user]);
+
+  const quickSearchMatches = useMemo(() => {
+    const q = searchVal.trim().toLowerCase();
+    if (!q) return [];
+    return myProperties
+      .filter((p) =>
+        [p.title, p.city, p.addressLine, p.propertyType]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(q))
+      )
+      .slice(0, 5);
+  }, [myProperties, searchVal]);
 
   const { data: recentEnquiries = [] } = useQuery<ApiEnquiry[]>({
     queryKey: ["header", "recent-enquiries", workspaceId ?? "individual"],
@@ -48,17 +85,43 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
     },
   });
 
+  const { data: todayFollowUps = [] } = useQuery<ApiFollowUp[]>({
+    queryKey: ["crm-follow-ups", "today", workspaceId ?? "individual"],
+    enabled: isAuthenticated && !isOperations && can("lead.read"),
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await crmApi.getTodayFollowUps();
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
   const userName =
     [user?.person?.firstName, user?.person?.lastName].filter(Boolean).join(" ") ||
     user?.email ||
     "";
 
+  const pendingTodayFollowUps = todayFollowUps.filter(
+    (f) => f.status !== "COMPLETED" && f.status !== "CANCELLED"
+  );
+
   const unreadAlerts = markedAllRead
     ? []
     : recentEnquiries.filter((e) => e.status === "NEW" || e.status === "SITE_VISIT");
 
+  const totalAlertCount = markedAllRead
+    ? 0
+    : unreadAlerts.length + pendingTodayFollowUps.length;
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setSearchFocused(false);
     if (onSearch) {
       onSearch(searchVal);
       return;
@@ -66,6 +129,8 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
     const trimmed = searchVal.trim();
     if (trimmed) {
       router.push(`${propertyHref}?search=${encodeURIComponent(trimmed)}`);
+    } else {
+      router.push(propertyHref);
     }
   };
 
@@ -82,30 +147,95 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
 
         {/* Search Bar Input */}
         {!isOperations && can("property.read") && (
-          <form
-            onSubmit={handleSearchSubmit}
-            className="relative flex items-center bg-white border border-slate-200 rounded-full pl-4 pr-1 py-1 shadow-2xs focus-within:border-[#1865F2] transition-colors w-full sm:w-[260px] lg:w-[200px]"
-          >
-            <input
-              type="text"
-              placeholder="Search Properties..."
-              value={searchVal}
-              onChange={(e) => setSearchVal(e.target.value)}
-              className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none bg-transparent"
-            />
-            <button
-              type="submit"
-              className="w-8 h-8 rounded-full bg-[#1865F2] hover:bg-blue-700 text-white flex items-center justify-center shrink-0 transition-colors shadow-xs cursor-pointer p-1.5"
+          <div className="relative w-full sm:w-[260px] lg:w-[220px]">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="relative flex items-center bg-white border border-slate-200 rounded-full pl-4 pr-1 py-1 shadow-2xs focus-within:border-[#1865F2] transition-colors w-full"
             >
-              <Image
-                src="/icon/dashboard/search-glass.svg"
-                alt="Search"
-                width={14}
-                height={14}
-                className="object-contain"
+              <input
+                type="text"
+                placeholder="Search Properties..."
+                value={searchVal}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                onChange={(e) => {
+                  setSearchVal(e.target.value);
+                  setSearchFocused(true);
+                }}
+                className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none bg-transparent"
               />
-            </button>
-          </form>
+              <button
+                type="submit"
+                className="w-8 h-8 rounded-full bg-[#1865F2] hover:bg-blue-700 text-white flex items-center justify-center shrink-0 transition-colors shadow-xs cursor-pointer p-1.5"
+              >
+                <Image
+                  src="/icon/dashboard/search-glass.svg"
+                  alt="Search"
+                  width={14}
+                  height={14}
+                  className="object-contain"
+                />
+              </button>
+            </form>
+
+            {searchFocused && searchVal.trim() && (
+              <div className="absolute left-0 right-0 top-full mt-2 w-72 sm:w-80 rounded-xl border border-slate-200 bg-white p-2 shadow-xl z-50 animate-in fade-in zoom-in-95">
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Matching Listings ({quickSearchMatches.length})
+                </div>
+                {quickSearchMatches.length === 0 ? (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setSearchFocused(false);
+                      router.push(`${propertyHref}?search=${encodeURIComponent(searchVal.trim())}`);
+                    }}
+                    className="w-full px-2.5 py-2 text-left text-xs text-slate-600 hover:bg-slate-50 rounded-lg cursor-pointer"
+                  >
+                    Search &ldquo;{searchVal.trim()}&rdquo; in My Properties →
+                  </button>
+                ) : (
+                  <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                    {quickSearchMatches.map((item) => {
+                      const price = Number(
+                        item.minPrice ?? item.variant?.price ?? item.variants?.[0]?.price ?? 0
+                      );
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setSearchFocused(false);
+                            router.push(`${propertyHref}/${encodeURIComponent(item.id)}/preview`);
+                          }}
+                          className="w-full px-2.5 py-2 text-left hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <strong className="text-slate-800 truncate">{item.title}</strong>
+                            <span
+                              className={`text-[10px] font-bold shrink-0 ${
+                                isPropertyLive(item) ? "text-emerald-600" : "text-amber-600"
+                              }`}
+                            >
+                              {isPropertyLive(item) ? "Live" : "Under Review"}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 mt-0.5">
+                            <span className="truncate">{item.city || item.addressLine || "—"}</span>
+                            <span className="font-semibold text-[#1865F2] shrink-0">
+                              {price > 0 ? formatPriceInr(price) : "—"}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         {/* Enquiries / Messages Quick View */}
@@ -178,6 +308,18 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
                   ))
                 )}
               </div>
+              <div className="pt-2 mt-1 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMessages(false);
+                    router.push(crmHref);
+                  }}
+                  className="w-full py-1.5 text-center text-[11px] font-bold text-[#1865F2] hover:bg-blue-50 rounded-lg cursor-pointer"
+                >
+                  Open All in CRM →
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -200,7 +342,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
               height={20}
               className="object-contain"
             />
-            {unreadAlerts.length > 0 && (
+            {totalAlertCount > 0 && (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#1865F2] rounded-full" />
             )}
           </button>
@@ -221,7 +363,38 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
                 </button>
               </div>
               <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-                {recentEnquiries.length === 0 ? (
+                {pendingTodayFollowUps.map((f) => {
+                  const targetHref = f.leadInquiryId ? `${crmHref}/${f.leadInquiryId}` : crmHref;
+                  const timeLabel = f.followUpTime
+                    ? new Date(f.followUpTime).toLocaleTimeString("en-IN", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : "Today";
+                  return (
+                    <div
+                      key={`fu-${f.id}`}
+                      onClick={() => {
+                        setShowNotifications(false);
+                        router.push(targetHref);
+                      }}
+                      className={`py-2.5 px-1.5 rounded-lg hover:bg-amber-50/70 cursor-pointer transition-colors ${
+                        !markedAllRead ? "bg-amber-50/40" : ""
+                      }`}
+                    >
+                      <div className="flex justify-between items-center text-xs">
+                        <strong className="text-amber-800 font-bold">
+                          Follow-up Reminder ({f.type || "CALL"})
+                        </strong>
+                        <span className="text-[10px] font-semibold text-amber-600">{timeLabel}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                        {f.leadInquiry?.name || "Buyer"}: {f.message || "Scheduled follow-up due today"}
+                      </p>
+                    </div>
+                  );
+                })}
+                {recentEnquiries.length === 0 && pendingTodayFollowUps.length === 0 ? (
                   <p className="py-5 text-center text-[11px] text-slate-400">
                     No new alerts.
                   </p>
@@ -260,6 +433,18 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
                   })
                 )}
               </div>
+              <div className="pt-2 mt-1 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNotifications(false);
+                    router.push(crmHref);
+                  }}
+                  className="w-full py-1.5 text-center text-[11px] font-bold text-[#1865F2] hover:bg-blue-50 rounded-lg cursor-pointer"
+                >
+                  View All Alerts in CRM →
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -296,7 +481,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
             </span>
             <button
               type="button"
-              onClick={() => router.push(accountHref)}
+              onClick={() => router.push(completeProfileHref)}
               className="text-[#1865F2] font-semibold hover:underline flex items-center gap-0.5 shrink-0 cursor-pointer"
             >
               <span>Complete Now</span>

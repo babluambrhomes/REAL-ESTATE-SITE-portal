@@ -1,12 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import {
   Briefcase,
   Check,
   CheckCircle2,
   FileText,
+  Globe,
   Image as ImageIcon,
   MapPin,
   Plus,
@@ -43,13 +45,22 @@ export function PublicProfileTab({
   onSaveAndContinue,
 }: PublicProfileTabProps) {
   const coverInputRef = useRef<HTMLInputElement>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+  const [editedSlug, setEditedSlug] = useState<string | null>(null);
+  const slugInput = editedSlug ?? form.publicSlug ?? "";
+  const [isUpdatingSlug, setIsUpdatingSlug] = useState(false);
   const [newSpec, setNewSpec] = useState("");
   const [newLanguage, setNewLanguage] = useState("");
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   const [previewSubTab, setPreviewSubTab] = useState("About");
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
 
   const displayName = form.fullName || "Your Name";
-  const avatarSrc = resolveSafeAccountImage(form.avatarUrl, DEFAULT_AVATAR_URL);
+  const rawLogo = form.logoUrl ? resolveSafeAccountImage(form.logoUrl, "") : "";
+  const logoSrc = rawLogo && rawLogo !== failedImageUrl ? rawLogo : "";
+  const rawAvatar = resolveSafeAccountImage(logoSrc || form.avatarUrl, DEFAULT_AVATAR_URL);
+  const avatarSrc = rawAvatar === failedImageUrl ? DEFAULT_AVATAR_URL : rawAvatar;
   const coverSrc = resolveSafeAccountImage(form.coverPhoto, DEFAULT_COVER_URL);
   const operatingAreas = [form.primaryLocation, ...form.otherLocations]
     .map((item) => item.trim())
@@ -81,23 +92,131 @@ export function PublicProfileTab({
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
+      toast.error("Only JPG, PNG, or WEBP image files are allowed.");
+      return;
+    }
+
+    const previousCover = form.coverPhoto;
     const url = URL.createObjectURL(file);
     onChange("coverPhoto", url);
+    let replacedCover = false;
     try {
       const formData = new FormData();
       formData.append("cover", file);
       const res = await sellerApi.uploadCover(formData);
       const uploadedUrl =
-        res?.data?.coverUrl ?? res?.data?.coverImage ?? res?.data?.coverPhoto ?? res?.data?.url;
+        res?.data?.coverUrl ??
+        res?.data?.coverImage ??
+        res?.data?.coverPhoto ??
+        res?.data?.url ??
+        res?.data?.seller?.coverUrl;
       if (typeof uploadedUrl === "string" && uploadedUrl.trim()) {
-        onChange("coverPhoto", uploadedUrl);
+        onChange("coverPhoto", resolveSafeAccountImage(uploadedUrl, DEFAULT_COVER_URL));
+      } else {
+        onChange("coverPhoto", previousCover);
       }
+      replacedCover = true;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["seller", "me"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+      ]);
       toast.success("Cover image updated!");
     } catch (err: unknown) {
+      onChange("coverPhoto", previousCover);
+      replacedCover = true;
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
         "Could not upload cover image to server.";
       toast.error(msg);
+    } finally {
+      if (replacedCover) {
+        setTimeout(() => URL.revokeObjectURL(url), 250);
+      }
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
+      toast.error("Only JPG, PNG, or WEBP image files are allowed.");
+      return;
+    }
+
+    const previousLogo = form.logoUrl;
+    const url = URL.createObjectURL(file);
+    onChange("logoUrl", url);
+    let replacedLogo = false;
+    try {
+      const formData = new FormData();
+      formData.append("logo", file);
+      const res = await sellerApi.uploadLogo(formData);
+      const uploadedUrl =
+        res?.data?.logoUrl ??
+        res?.data?.logo ??
+        res?.data?.url ??
+        res?.data?.seller?.logoUrl;
+      if (typeof uploadedUrl === "string" && uploadedUrl.trim()) {
+        onChange("logoUrl", resolveSafeAccountImage(uploadedUrl, ""));
+      } else {
+        onChange("logoUrl", previousLogo);
+      }
+      replacedLogo = true;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["seller", "me"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+      ]);
+      toast.success("Business logo updated!");
+    } catch (err: unknown) {
+      onChange("logoUrl", previousLogo);
+      replacedLogo = true;
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        "Could not upload logo to server.";
+      toast.error(msg);
+    } finally {
+      if (replacedLogo) {
+        setTimeout(() => URL.revokeObjectURL(url), 250);
+      }
+    }
+  };
+
+  const handleSaveSlug = async () => {
+    const cleaned = slugInput
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "");
+
+    if (!cleaned) {
+      toast.error("Please enter a valid profile URL slug.");
+      return;
+    }
+
+    setEditedSlug(cleaned);
+    setIsUpdatingSlug(true);
+    try {
+      const res = await sellerApi.updateSlug(cleaned);
+      const savedSlug = res?.data?.slug ?? cleaned;
+      onChange("publicSlug", savedSlug);
+      setEditedSlug(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["seller", "me"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+      ]);
+      toast.success("Public profile URL updated!");
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        "Could not update public slug. It may already be taken.";
+      toast.error(msg);
+    } finally {
+      setIsUpdatingSlug(false);
     }
   };
 
@@ -116,6 +235,82 @@ export function PublicProfileTab({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start text-xs">
           {/* Left Controls */}
           <div className="lg:col-span-5 space-y-4">
+            {/* Custom Public Slug */}
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-bold text-[#0B132B]">Public Profile URL</h3>
+              <p className="text-[11px] text-slate-500">
+                Customize your shareable Roofin profile link.
+              </p>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 flex items-center h-9 rounded-lg border border-slate-200 bg-slate-50/60 overflow-hidden focus-within:border-[#1865F2] focus-within:bg-white">
+                  <span className="px-2.5 text-[11px] text-slate-400 font-medium border-r border-slate-200 bg-slate-100/70 h-full flex items-center gap-1 shrink-0">
+                    <Globe size={11} />
+                    roofin.in/
+                  </span>
+                  <input
+                    type="text"
+                    value={slugInput}
+                    onChange={(e) => setEditedSlug(e.target.value)}
+                    placeholder="your-agency-name"
+                    className="w-full h-full px-2.5 text-xs text-slate-800 bg-transparent focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveSlug}
+                  disabled={isUpdatingSlug || !slugInput.trim()}
+                  className="h-9 px-3.5 rounded-lg bg-[#1865F2] hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer shrink-0 transition-colors"
+                >
+                  {isUpdatingSlug ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </div>
+
+            {/* Business Logo Upload */}
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-bold text-[#0B132B]">Business / Agency Logo</h3>
+              <p className="text-[11px] text-slate-500">
+                Upload your square brand logo (PNG, JPG or WEBP, max 2MB).
+              </p>
+              <div className="flex items-center gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50/40">
+                <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0 flex items-center justify-center">
+                  {logoSrc ? (
+                    <Image
+                      src={logoSrc}
+                      alt="Business Logo"
+                      fill
+                      unoptimized={isUnoptimizedAccountImage(logoSrc)}
+                      sizes="48px"
+                      onError={() => setFailedImageUrl(logoSrc)}
+                      className="object-cover"
+                    />
+                  ) : (
+                    <ImageIcon size={18} className="text-slate-400" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] hover:bg-blue-100 text-[#1865F2] text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    {form.logoUrl ? "Change Logo" : "Upload Logo"}
+                  </button>
+                  <span className="block text-[10px] text-slate-400 mt-1">
+                    Recommended: 400×400px square
+                  </span>
+                </div>
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleLogoUpload}
+                  className="hidden"
+                />
+              </div>
+            </div>
+
+            {/* Profile Cover */}
             <div className="space-y-1.5">
               <h3 className="text-xs font-bold text-[#0B132B]">Profile Cover</h3>
               <p className="text-[11px] text-slate-500">
@@ -137,12 +332,13 @@ export function PublicProfileTab({
               <input
                 ref={coverInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handleCoverUpload}
                 className="hidden"
               />
             </div>
 
+            {/* About My Business */}
             <div className="space-y-1.5">
               <h3 className="text-xs font-bold text-[#0B132B]">About My Business</h3>
               <textarea
@@ -158,6 +354,7 @@ export function PublicProfileTab({
               </span>
             </div>
 
+            {/* Specializations */}
             <div className="space-y-1.5">
               <h3 className="text-xs font-bold text-[#0B132B]">Specializations</h3>
               <p className="text-[11px] text-slate-500">
@@ -211,6 +408,7 @@ export function PublicProfileTab({
               )}
             </div>
 
+            {/* Social Profiles */}
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-[#0B132B]">Social Profiles (Optional)</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -245,6 +443,61 @@ export function PublicProfileTab({
               </div>
             </div>
 
+            {/* Availability & Buyer Contact Visibility */}
+            <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3.5">
+              <h3 className="text-xs font-bold text-[#0B132B]">Visibility &amp; Availability</h3>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[11.5px] font-semibold text-slate-800 block">
+                    Show Contact to Buyers
+                  </span>
+                  <span className="text-[10.5px] text-slate-500">
+                    Allow buyers to see your contact number &amp; email on your public page.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onChange("showContactToBuyers", !form.showContactToBuyers)}
+                  aria-label="Toggle show contact to buyers"
+                  className={`w-10 h-5 flex items-center rounded-full p-0.5 cursor-pointer transition-colors shrink-0 ${
+                    form.showContactToBuyers ? "bg-[#1865F2]" : "bg-slate-300"
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-xs transform transition-transform ${
+                      form.showContactToBuyers ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-200/70">
+                <div>
+                  <span className="text-[11.5px] font-semibold text-slate-800 block">
+                    Available for Enquiries
+                  </span>
+                  <span className="text-[10.5px] text-slate-500">
+                    Show as active and accepting new buyer enquiries.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onChange("isAvailable", !form.isAvailable)}
+                  aria-label="Toggle available for enquiries"
+                  className={`w-10 h-5 flex items-center rounded-full p-0.5 cursor-pointer transition-colors shrink-0 ${
+                    form.isAvailable ? "bg-emerald-600" : "bg-slate-300"
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-xs transform transition-transform ${
+                      form.isAvailable ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Languages */}
             <div className="space-y-1.5">
               <h3 className="text-xs font-bold text-[#0B132B]">Languages</h3>
               <div className="flex items-center gap-2">
@@ -357,6 +610,11 @@ export function PublicProfileTab({
                         fill
                         unoptimized={isUnoptimizedAccountImage(avatarSrc)}
                         sizes="64px"
+                        onError={() => {
+                          if (avatarSrc !== DEFAULT_AVATAR_URL) {
+                            setFailedImageUrl(avatarSrc);
+                          }
+                        }}
                         className="object-cover"
                       />
                     </div>
@@ -371,8 +629,13 @@ export function PublicProfileTab({
                         />
                       </div>
                       <span className="text-[11px] text-slate-500 block truncate">
-                        {form.agencyName || form.professionalType || "Property Consultant"}
+                        {form.headline || form.agencyName || form.professionalType || "Property Consultant"}
                       </span>
+                      {slugInput && (
+                        <span className="text-[10px] text-[#1865F2] font-medium block truncate">
+                          roofin.in/{slugInput}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -382,7 +645,7 @@ export function PublicProfileTab({
                     {form.yearsExperience && (
                       <div className="flex items-center gap-1.5">
                         <Briefcase size={12} className="text-[#1865F2]" />
-                        <span>{form.yearsExperience} Experience</span>
+                        <span>{form.yearsExperience} Years Experience</span>
                       </div>
                     )}
                     <div className="flex items-center gap-1.5">
@@ -409,8 +672,21 @@ export function PublicProfileTab({
                         <span>{form.reraNumber ? `RERA: ${form.reraNumber}` : "Profile Verified"}</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <ShieldCheck size={10} className="text-emerald-600 shrink-0" />
-                        <span>Direct Contact Enabled</span>
+                        <ShieldCheck
+                          size={10}
+                          className={form.showContactToBuyers ? "text-emerald-600 shrink-0" : "text-slate-400 shrink-0"}
+                        />
+                        <span>
+                          {form.showContactToBuyers ? "Direct Contact Enabled" : "Contact Hidden"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            form.isAvailable ? "bg-emerald-500" : "bg-slate-400"
+                          }`}
+                        />
+                        <span>{form.isAvailable ? "Available for Enquiries" : "Currently Unavailable"}</span>
                       </div>
                     </div>
                   </div>

@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { Camera, FileText, Mail, MapPin, Phone, Trash2, Upload, User } from "lucide-react";
+import { Calendar, Camera, ChevronDown, FileText, Mail, MapPin, Phone, Trash2, Upload, User } from "lucide-react";
+import { STATE_OPTIONS } from "../constants";
 import {
   DEFAULT_AVATAR_URL,
   isUnoptimizedAccountImage,
@@ -186,6 +187,50 @@ export function PersonalInfoTab({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
+                Gender
+              </label>
+              <div className="relative">
+                <select
+                  value={form.gender}
+                  onChange={(e) =>
+                    onChange("gender", e.target.value as AccountProfileForm["gender"])
+                  }
+                  className="w-full h-11 px-3.5 pr-8 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white appearance-none cursor-pointer"
+                >
+                  <option value="">Select gender</option>
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                </select>
+                <ChevronDown
+                  size={13}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
+                Date of Birth
+              </label>
+              <div className="relative">
+                <Calendar
+                  size={14}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
+                />
+                <input
+                  type="date"
+                  value={form.dateOfBirth}
+                  onChange={(e) => onChange("dateOfBirth", e.target.value)}
+                  className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white transition-colors"
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="pt-2 space-y-3">
             <h3 className="text-xs font-bold text-[#0B132B]">Current Address</h3>
 
@@ -247,13 +292,28 @@ export function PersonalInfoTab({
                 <label className="block text-[11px] font-medium text-slate-600 mb-1.5">
                   State
                 </label>
-                <input
-                  type="text"
-                  value={form.stateName}
-                  onChange={(e) => onChange("stateName", e.target.value)}
-                  placeholder="e.g. Uttar Pradesh"
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
-                />
+                <div className="relative">
+                  <select
+                    value={form.stateName}
+                    onChange={(e) => onChange("stateName", e.target.value)}
+                    className="w-full h-11 px-3.5 pr-8 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white appearance-none cursor-pointer"
+                  >
+                    <option value="">Select state</option>
+                    {form.stateName &&
+                      !STATE_OPTIONS.includes(form.stateName as (typeof STATE_OPTIONS)[number]) && (
+                        <option value={form.stateName}>{form.stateName}</option>
+                      )}
+                    {STATE_OPTIONS.map((stateOpt) => (
+                      <option key={stateOpt} value={stateOpt}>
+                        {stateOpt}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={13}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                  />
+                </div>
               </div>
 
               <div>

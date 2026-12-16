@@ -1,8 +1,10 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import { getIncompleteAccountTab } from "@/components/account/helpers";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
 import { usePermissions } from "@/lib/auth/usePermissions";
+import { useAppSelector } from "@/store/hooks";
 import {
   AlertCircle,
   ArrowRight,
@@ -39,12 +41,17 @@ function StatusBadge({ status }: { status: DashboardVerificationStatus | string 
   const Icon =
     status === "VERIFIED" ? CheckCircle2 : status === "REJECTED" ? XCircle : Clock;
 
+  const formattedLabel = status
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${styles}`}
     >
       <Icon size={11} />
-      {status.charAt(0) + status.slice(1).toLowerCase()}
+      {formattedLabel}
     </span>
   );
 }
@@ -62,8 +69,12 @@ export function DashboardVerificationCard({
 }: DashboardVerificationCardProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const user = useAppSelector((state) => state.auth.user);
   const { can, userScope, isOperations } = usePermissions();
   const accountPath = getScopedPortalPath(pathname, userScope, "/account");
+  const incompleteTab = getIncompleteAccountTab(data, user);
+  const completeNowHref =
+    incompleteTab === "my-profile" ? accountPath : `${accountPath}?tab=${incompleteTab}`;
   const canOpenAccount = !isOperations && can("sellerProfile.read");
 
   if (isError && !data) {
@@ -233,10 +244,10 @@ export function DashboardVerificationCard({
           {canOpenAccount && (
             <button
               type="button"
-              onClick={() => router.push(accountPath)}
+              onClick={() => router.push(completeNowHref)}
               className="inline-flex items-center gap-1 text-xs font-bold text-[#1865F2] hover:underline cursor-pointer"
             >
-              Complete Now
+              {profilePercentage >= 100 ? "View Profile" : "Complete Now"}
               <ArrowRight size={12} />
             </button>
           )}

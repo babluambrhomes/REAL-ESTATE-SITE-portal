@@ -7,7 +7,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { Building2, ChevronRight, Eye, Loader2 } from "lucide-react";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
 import { usePermissions } from "@/lib/auth/usePermissions";
-import { resolvePropertyImageUrl } from "@/lib/features/property/propertyAdapter";
+import { isPropertyLive, resolvePropertyImageUrl } from "@/lib/features/property/propertyAdapter";
 import { useMyProperties } from "@/lib/features/property/useProperties";
 import { useDashboardSummary } from "@/lib/features/dashboard/useDashboardSummary";
 import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
@@ -300,8 +300,14 @@ export default function PortalHealthScore() {
               className="object-cover"
               unoptimized
             />
-            <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#E6F7ED] text-[#00A35C] text-[11px] font-semibold shadow-2xs">
-              {activeProperty.propertyStatus || "ACTIVE"}
+            <span
+              className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shadow-2xs ${
+                isPropertyLive(activeProperty)
+                  ? "bg-[#E6F7ED] text-[#00A35C]"
+                  : "bg-amber-50 text-amber-700"
+              }`}
+            >
+              {isPropertyLive(activeProperty) ? "Live" : "Under Review"}
             </span>
             <button
               type="button"

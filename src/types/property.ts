@@ -75,6 +75,8 @@ export interface CreatePropertyInput {
   state: string;
   pincode: string;
   addressLine: string;
+  latitude?: number;
+  longitude?: number;
   variants: CreatePropertyVariantInput[];
 }
 
@@ -91,6 +93,8 @@ export interface PortalPropertyRecord {
   state?: string;
   pincode?: string;
   addressLine?: string;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
   featuredImage?: string;
   minPrice?: number | string;
   viewsCount?: number;

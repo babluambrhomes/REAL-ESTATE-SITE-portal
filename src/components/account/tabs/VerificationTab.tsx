@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Check, Clock, FileText, Mail, Phone, ShieldCheck, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { getScopedPortalPath } from "@/lib/auth/access-control";
@@ -31,6 +32,7 @@ export function VerificationTab({
 }: VerificationTabProps) {
   const pathname = usePathname();
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const user = useAppSelector((state) => state.auth.user);
   const { userScope, workspace } = usePermissions();
   const { data: kycData } = useKycDocuments();
@@ -77,6 +79,10 @@ export function VerificationTab({
       const payload = contactModalMode === "phone" ? { phone: trimmed } : { email: trimmed };
       const res = await authApi.updateContact(payload);
       dispatch(updateUser(payload));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["user", "profile"] }),
+      ]);
       toast.success(res?.message || "Contact updated successfully.");
       setContactModalMode(null);
     } catch (err) {

@@ -1,5 +1,59 @@
 import { apiClient } from "@/lib/axios";
-import type { LeadStatus } from "@/types";
+import type {
+  CommonQuestionStatus,
+  FollowUpStatus,
+  FollowUpType,
+  LeadSource,
+  LeadStatus,
+} from "@/types";
+
+export interface ApiFollowUp {
+  id: string;
+  leadInquiryId: string;
+  type: `${FollowUpType}` | string;
+  status?: `${FollowUpStatus}` | string;
+  followUpTime: string;
+  reminderTime?: string | null;
+  message?: string | null;
+  createdAt?: string;
+  leadInquiry?: {
+    id?: string;
+    name?: string;
+    phone?: string;
+    property?: {
+      id?: string;
+      title?: string;
+    } | null;
+  } | null;
+}
+
+export interface ApiCommonQuestion {
+  id: string;
+  question: string;
+  answer?: string | null;
+  status: `${CommonQuestionStatus}` | string;
+  type?: string;
+  propertyId?: string | null;
+  property?: {
+    id?: string;
+    title?: string;
+    city?: string;
+  } | null;
+  buyer?: {
+    id?: string;
+    email?: string;
+    person?: { firstName?: string; lastName?: string } | null;
+  } | null;
+  user?: {
+    id?: string;
+    email?: string;
+    firstName?: string;
+    lastName?: string;
+  } | null;
+  answeredAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
 
 export interface ApiEnquiry {
   id: string;
@@ -7,15 +61,23 @@ export interface ApiEnquiry {
   email: string;
   phone?: string;
   message?: string;
+  source?: `${LeadSource}` | string;
+  type?: string;
   status: `${LeadStatus}` | "CONVERTED" | "NOT_RESPOND";
   comment?: string;
+  assignedTo?: string | { id?: string; firstName?: string; lastName?: string; name?: string; email?: string } | null;
+  visitDate?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
   createdAt: string;
+  followUps?: ApiFollowUp[];
   property?: {
     id: string;
     title: string;
     city?: string;
     propertyType?: string;
     minPrice?: number | string;
+    featuredImage?: string | null;
   };
 }
 
@@ -38,6 +100,17 @@ export interface ApiSiteVisit {
   };
 }
 
+let todayFollowUpsUnsupported = false;
+
+function filterFollowUpsForToday(list: ApiFollowUp[]): ApiFollowUp[] {
+  const todayStr = new Date().toDateString();
+  return list.filter((item) => {
+    if (!item.followUpTime) return false;
+    const d = new Date(item.followUpTime);
+    return !Number.isNaN(d.getTime()) && d.toDateString() === todayStr;
+  });
+}
+
 export const crmApi = {
   // Fetch seller's enquiries / leads
   getEnquiries: (params?: { page?: number; limit?: number; status?: string; search?: string }) =>
@@ -45,6 +118,14 @@ export const crmApi = {
       .get<{ statusCode: number; success: boolean; data: { data: ApiEnquiry[]; meta: Record<string, unknown> } }>(
         "/lead-inquiries/manage",
         { params: params?.limit ? { ...params, limit: Math.min(params.limit, 50) } : params }
+      )
+      .then((res) => res.data),
+
+  // Fetch single managed enquiry by ID
+  getEnquiryById: (id: string) =>
+    apiClient
+      .get<{ statusCode: number; success: boolean; data: ApiEnquiry }>(
+        `/lead-inquiries/manage/${encodeURIComponent(id)}`
       )
       .then((res) => res.data),
 
@@ -72,6 +153,12 @@ export const crmApi = {
   deleteEnquiry: (id: string) =>
     apiClient
       .delete(`/lead-inquiries/manage/${id}`)
+      .then((res) => res.data),
+
+  // Assign a managed lead to an organization member
+  assignLead: (id: string, memberId: string) =>
+    apiClient
+      .patch(`/lead-inquiries/manage/${encodeURIComponent(id)}/assign`, { memberId })
       .then((res) => res.data),
 
   // Get seller's site visits
@@ -120,6 +207,31 @@ export const crmApi = {
       })
       .then((res) => res.data),
 
+  getTodayFollowUps: async () => {
+    if (!todayFollowUpsUnsupported) {
+      try {
+        return await apiClient.get("/follow-ups/today").then((res) => res.data);
+      } catch (err: unknown) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status !== 404) throw err;
+        todayFollowUpsUnsupported = true;
+      }
+    }
+    const allRes = await apiClient
+      .get("/follow-ups", { params: { limit: 50 } })
+      .then((res) => res.data);
+    const raw = allRes?.data;
+    const list: ApiFollowUp[] = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : [];
+    return {
+      success: true,
+      data: filterFollowUpsForToday(list),
+    };
+  },
+
   createFollowUp: (data: {
     leadInquiryId: string;
     type: string;
@@ -128,4 +240,27 @@ export const crmApi = {
     message?: string;
   }) =>
     apiClient.post("/follow-ups", data).then((res) => res.data),
+
+  // Seller Buyer Questions (common-questions)
+  listSellerQuestions: (params?: { status?: string; search?: string; page?: number; limit?: number }) =>
+    apiClient.get("/common-questions/seller", { params }).then((res) => res.data),
+
+  getSellerQuestionStats: () =>
+    apiClient.get("/common-questions/seller/stats").then((res) => res.data),
+
+  getSellerQuestion: (questionId: string) =>
+    apiClient.get(`/common-questions/seller/${questionId}`).then((res) => res.data),
+
+  answerSellerQuestion: (questionId: string, answer: string) =>
+    apiClient
+      .patch(`/common-questions/seller/${questionId}/answer`, { answer })
+      .then((res) => res.data),
+
+  updateSellerQuestionStatus: (questionId: string, status: "PENDING" | "ANSWERED" | "CLOSED") =>
+    apiClient
+      .patch(`/common-questions/seller/${questionId}/status`, { status })
+      .then((res) => res.data),
+
+  deleteSellerQuestion: (questionId: string) =>
+    apiClient.delete(`/common-questions/seller/${questionId}`).then((res) => res.data),
 };

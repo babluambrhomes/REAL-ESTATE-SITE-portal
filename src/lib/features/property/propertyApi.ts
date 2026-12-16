@@ -26,6 +26,25 @@ export interface BookSiteVisitInput {
   propertyId?: string;
 }
 
+export interface PropertyFaq {
+  id: string;
+  propertyId: string;
+  question: string;
+  answer: string;
+  displayOrder: number;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UpsertPropertyFaqInput {
+  propertyId: string;
+  question: string;
+  answer: string;
+  displayOrder?: number;
+  isActive?: boolean;
+}
+
 export interface PropertyMutationResponse<T = PortalPropertyRecord> {
   success?: boolean;
   message?: string;
@@ -130,4 +149,32 @@ export const propertyApi = {
 
   bookSiteVisit: (data: BookSiteVisitInput) =>
     apiClient.post("/lead-inquiries/site-visit", data).then((res) => res.data),
+
+  // Property FAQs
+  listPropertyFaqs: (propertyId: string) =>
+    apiClient
+      .get("/property-faqs", { params: { propertyId } })
+      .then((res) => res.data),
+
+  getPropertyFaq: (faqId: string) =>
+    apiClient.get(`/property-faqs/${faqId}`).then((res) => res.data),
+
+  createPropertyFaq: (data: UpsertPropertyFaqInput) =>
+    apiClient.post("/property-faqs", data).then((res) => res.data),
+
+  updatePropertyFaq: (
+    faqId: string,
+    data: Partial<Omit<UpsertPropertyFaqInput, "propertyId">>
+  ) => apiClient.patch(`/property-faqs/${faqId}`, data).then((res) => res.data),
+
+  deletePropertyFaq: (faqId: string) =>
+    apiClient.delete(`/property-faqs/${faqId}`).then((res) => res.data),
+
+  reorderPropertyFaqs: (
+    propertyId: string,
+    faqs: Array<{ id: string; displayOrder: number }>
+  ) =>
+    apiClient
+      .patch("/property-faqs/reorder", { propertyId, faqs })
+      .then((res) => res.data),
 };

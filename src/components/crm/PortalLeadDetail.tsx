@@ -25,13 +25,21 @@ import {
   LeadsPriorityModal,
   AddNoteModal,
   ScheduleSiteVisitModal,
+  ScheduleFollowUpModal,
   BulkAssignLeadsModal,
+   type FollowUpPayload,
 } from "@/components/shared/PortalModals";
 import toast from "react-hot-toast";
-import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
+import { crmApi, type ApiEnquiry, type ApiFollowUp } from "@/lib/features/crm/crmApi";
 import { propertyApi } from "@/lib/features/property/propertyApi";
-import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
+import {
+  formatPriceInr,
+  isUnoptimizedPropertyImage,
+  resolvePropertyImageUrl,
+} from "@/lib/features/property/propertyAdapter";
+import { LeadStatus } from "@/types";
 import { usePermissions } from "@/lib/auth/usePermissions";
+import type { SiteVisitModalPayload } from "@/components/shared/PortalModals";
 
 interface PortalLeadDetailProps {
   leadId?: string;
@@ -57,6 +65,23 @@ const STATUS_LABEL_MAP: Record<string, string> = {
   CANCELLED: "Cancelled",
 };
 
+const SOURCE_LABEL_MAP: Record<string, string> = {
+  ENQUIRY_FORM: "Enquiry Form",
+  WHATSAPP: "WhatsApp",
+  CALL_NOW: "Call Now",
+  REQUEST_CALL_BACK: "Callback Request",
+  CONTACT: "Contact Page",
+};
+
+const DETAIL_STATUS_OPTIONS: Array<{ label: string; apiCode: string }> = [
+  { label: "New", apiCode: LeadStatus.NEW },
+  { label: "Contacted", apiCode: LeadStatus.CONTACTED },
+  { label: "Site Visit", apiCode: LeadStatus.SITE_VISIT },
+  { label: "Negotiation", apiCode: LeadStatus.NEGOTIATION },
+  { label: "Converted", apiCode: LeadStatus.WON },
+  { label: "Not Responding", apiCode: LeadStatus.LOST },
+];
+
 export const PortalLeadDetail = ({
   leadId: propLeadId,
   onBack,
@@ -69,11 +94,13 @@ export const PortalLeadDetail = ({
   const resolvedLeadId = propLeadId || params?.leadId;
   const queryClient = useQueryClient();
 
+  const [internalFollowUpModalOpen, setInternalFollowUpModalOpen] = useState(false);
   const [internalNoteModalOpen, setInternalNoteModalOpen] = useState(false);
   const [internalVisitModalOpen, setInternalVisitModalOpen] = useState(false);
   const [internalPriorityModalOpen, setInternalPriorityModalOpen] = useState(false);
   const [internalReassignModalOpen, setInternalReassignModalOpen] = useState(false);
   const [overridePriority, setOverridePriority] = useState<string | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const {
     data: enquiry,
@@ -84,16 +111,48 @@ export const PortalLeadDetail = ({
     queryKey: ["crm-enquiry-detail", resolvedLeadId],
     enabled: Boolean(resolvedLeadId),
     queryFn: async () => {
-      const res = await crmApi.getEnquiries({ limit: 100 });
+      if (!resolvedLeadId) return null;
+      if (propertyApi.isUUID(resolvedLeadId)) {
+        try {
+          const singleRes = await crmApi.getEnquiryById(resolvedLeadId);
+          if (singleRes?.data) return singleRes.data;
+        } catch {
+          // Fall back to managed list search
+        }
+      }
+      const res = await crmApi.getEnquiries({ limit: 50 });
       const payload = res?.data;
       const list: ApiEnquiry[] = Array.isArray(payload)
         ? payload
         : Array.isArray(payload?.data)
-        ? payload.data
-        : [];
+          ? payload.data
+          : [];
       return list.find((item) => item.id === resolvedLeadId) ?? null;
     },
   });
+
+  const { data: followUps = [] } = useQuery<ApiFollowUp[]>({
+    queryKey: ["crm-follow-ups", resolvedLeadId],
+    enabled: Boolean(resolvedLeadId),
+    queryFn: async () => {
+      const res = await crmApi.getFollowUps({ leadInquiryId: resolvedLeadId, limit: 20 });
+      const raw = res?.data as ApiFollowUp[] | { data?: ApiFollowUp[] } | undefined;
+      return Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+    },
+  });
+
+  const invalidateDetailCaches = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["crm-enquiry-detail", resolvedLeadId] }),
+      queryClient.invalidateQueries({ queryKey: ["crm-follow-ups", resolvedLeadId] }),
+      queryClient.invalidateQueries({ queryKey: ["crm-follow-ups"] }),
+      queryClient.invalidateQueries({ queryKey: ["header", "recent-enquiries"] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard", "leads-chart"] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+    ]);
+  };
+
+  const nextFollowUp = followUps[0] ?? null;
 
   if (isLoading) {
     return (
@@ -169,9 +228,15 @@ export const PortalLeadDetail = ({
     : "—";
 
   const leadStatus = STATUS_LABEL_MAP[enquiry.status] || enquiry.status || "New";
+  const leadSourceLabel =
+    (enquiry.source && SOURCE_LABEL_MAP[enquiry.source]) || "Website Enquiry";
   const propertyTitle = enquiry.property?.title || "Property Enquiry";
   const propertyType = enquiry.property?.propertyType || "Property";
   const propertyCity = enquiry.property?.city || "Not specified";
+  const propertyImage = resolvePropertyImageUrl(
+    enquiry.property?.featuredImage,
+    "/images/properties/tower-popular-figma.jpg"
+  );
   const numericBudget =
     enquiry.property?.minPrice !== undefined && enquiry.property?.minPrice !== null
       ? Number(enquiry.property.minPrice)
@@ -179,6 +244,23 @@ export const PortalLeadDetail = ({
   const propertyBudget = !Number.isNaN(numericBudget)
     ? formatPriceInr(numericBudget)
     : "Not specified";
+
+  const handleStatusChange = async (apiCode: string) => {
+    if (!can("lead.update")) {
+      toast.error("You do not have permission to update lead status.");
+      return;
+    }
+    setUpdatingStatus(true);
+    try {
+      await crmApi.updateEnquiryStatus(enquiry.id, apiCode);
+      await invalidateDetailCaches();
+      toast.success(`Lead status updated to ${STATUS_LABEL_MAP[apiCode] || apiCode}`);
+    } catch {
+      toast.error("Could not update lead status.");
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
 
   return (
     <div className="space-y-6 font-jakarta pb-12">
@@ -285,7 +367,7 @@ export const PortalLeadDetail = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-xs">
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
             <span className="text-[10px] text-slate-400 block font-medium">Lead Source</span>
-            <span className="font-bold text-slate-800">Website Enquiry</span>
+            <span className="font-bold text-slate-800">{leadSourceLabel}</span>
           </div>
 
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
@@ -293,15 +375,34 @@ export const PortalLeadDetail = ({
             <span className="font-bold text-slate-800">{createdOn}</span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-            <div>
+          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2">
+            <div className="min-w-0">
               <span className="text-[10px] text-slate-400 block font-medium">Lead Status</span>
-              <span className="font-bold text-slate-800 mt-0.5 block">{leadStatus}</span>
+              {can("lead.update") ? (
+                <select
+                  aria-label="Update Lead Status"
+                  disabled={updatingStatus}
+                  value={enquiry.status}
+                  onChange={(e) => void handleStatusChange(e.target.value)}
+                  className="mt-0.5 font-bold text-slate-800 bg-transparent text-xs cursor-pointer focus:outline-none"
+                >
+                  {!DETAIL_STATUS_OPTIONS.some((opt) => opt.apiCode === enquiry.status) && (
+                    <option value={enquiry.status}>{leadStatus}</option>
+                  )}
+                  {DETAIL_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.apiCode} value={opt.apiCode}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="font-bold text-slate-800 mt-0.5 block">{leadStatus}</span>
+              )}
             </div>
             <button
               type="button"
               onClick={() => setInternalReassignModalOpen(true)}
-              className={`text-xs font-bold text-[#1865F2] hover:underline cursor-pointer ${
+              className={`text-xs font-bold text-[#1865F2] hover:underline cursor-pointer shrink-0 ${
                 can("lead.update") ? "" : "hidden"
               }`}
             >
@@ -396,9 +497,11 @@ export const PortalLeadDetail = ({
                 <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-2xs group flex flex-col justify-between">
                   <div className="relative h-36 w-full bg-slate-100">
                     <Image
-                      src="/images/properties/tower-popular-figma.jpg"
+                      src={propertyImage}
                       alt={propertyTitle}
                       fill
+                      unoptimized={isUnoptimizedPropertyImage(propertyImage)}
+                      sizes="(max-width: 640px) 100vw, 40vw"
                       className="object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/60 text-white text-[10px] font-semibold">
@@ -484,9 +587,9 @@ export const PortalLeadDetail = ({
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={onScheduleVisit || (() => setInternalVisitModalOpen(true))}
+                onClick={() => setInternalFollowUpModalOpen(true)}
                 className={`p-3 rounded-xl border border-slate-200 hover:border-[#1865F2] hover:bg-blue-50/40 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer shadow-2xs ${
-                  can("siteVisit.update") ? "" : "hidden"
+                  can("lead.update") ? "" : "hidden"
                 }`}
               >
                 <Calendar size={18} className="text-[#1865F2]" />
@@ -593,9 +696,9 @@ export const PortalLeadDetail = ({
               <h4 className="text-xs font-bold text-[#0B132B]">Next Follow Up</h4>
               <button
                 type="button"
-                onClick={() => setInternalVisitModalOpen(true)}
+                onClick={() => setInternalFollowUpModalOpen(true)}
                 className={`text-slate-400 hover:text-slate-600 transition-colors cursor-pointer ${
-                  can("siteVisit.update") ? "" : "hidden"
+                  can("lead.update") ? "" : "hidden"
                 }`}
               >
                 <Pencil size={13} />
@@ -607,13 +710,51 @@ export const PortalLeadDetail = ({
                 <Clock size={14} />
               </div>
               <span className="text-xs font-bold text-[#0B132B]">
-                {leadStatus === "Site Visit" ? "Site Visit Scheduled" : "Follow-up Pending"}
+                {nextFollowUp?.followUpTime
+                  ? `${nextFollowUp.type || "CALL"} • ${new Date(
+                      nextFollowUp.followUpTime
+                    ).toLocaleString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}`
+                  : leadStatus === "Site Visit"
+                    ? "Site Visit Scheduled"
+                    : "Follow-up Pending"}
               </span>
             </div>
 
             <p className="text-[11.5px] text-slate-500 leading-snug">
-              Schedule a site visit or add a note to track your next customer touchpoint.
+              {nextFollowUp?.message ||
+                "Schedule a follow-up call or add a note to track your next customer touchpoint."}
             </p>
+
+            {followUps.length > 1 && (
+              <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400 block">
+                  Scheduled History ({followUps.length})
+                </span>
+                <div className="space-y-1 max-h-28 overflow-y-auto">
+                  {followUps.slice(1, 5).map((fu) => (
+                    <div
+                      key={fu.id}
+                      className="flex items-center justify-between text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg"
+                    >
+                      <span className="font-semibold truncate">{fu.type || "CALL"}</span>
+                      <span className="text-slate-400 shrink-0">
+                        {fu.followUpTime
+                          ? new Date(fu.followUpTime).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                            })
+                          : "—"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -637,9 +778,17 @@ export const PortalLeadDetail = ({
           }
           try {
             await crmApi.updateEnquiryComment(enquiry.id, noteText);
-            await queryClient.invalidateQueries({
-              queryKey: ["crm-enquiry-detail", resolvedLeadId],
-            });
+            await Promise.all([
+              queryClient.invalidateQueries({
+                queryKey: ["crm-enquiry-detail", resolvedLeadId],
+              }),
+              queryClient.invalidateQueries({
+                queryKey: ["crm-follow-ups", resolvedLeadId],
+              }),
+              queryClient.invalidateQueries({ queryKey: ["crm-follow-ups"] }),
+              queryClient.invalidateQueries({ queryKey: ["header", "recent-enquiries"] }),
+              queryClient.invalidateQueries({ queryKey: ["dashboard", "leads-chart"] }),
+            ]);
             setInternalNoteModalOpen(false);
             toast.success("Note saved to lead profile!");
           } catch {
@@ -651,11 +800,7 @@ export const PortalLeadDetail = ({
       <ScheduleSiteVisitModal
         isOpen={internalVisitModalOpen}
         onClose={() => setInternalVisitModalOpen(false)}
-        onSave={async (data: {
-          visitDate?: string;
-          timeSlot?: string;
-          meetingPoint?: string;
-        }) => {
+        onSave={async (data: SiteVisitModalPayload) => {
           if (!can("siteVisit.update")) {
             toast.error("You do not have permission to schedule site visits.");
             return;
@@ -664,17 +809,19 @@ export const PortalLeadDetail = ({
             if (enquiry.property?.id) {
               await propertyApi.bookSiteVisit({
                 propertyId: enquiry.property.id,
-                visitDate: data?.visitDate || new Date().toISOString().slice(0, 10),
-                startTime: data?.timeSlot ? data.timeSlot.split(" - ")[0] : "14:00",
+                visitDate:
+                  data?.visitDate || data?.date || new Date().toISOString().slice(0, 10),
+                startTime:
+                  data?.startTime ||
+                  (data?.timeSlot ? data.timeSlot.split(" - ")[0] : "14:00"),
+                ...(data?.endTime ? { endTime: data.endTime } : {}),
                 name: leadName,
                 phone: sanitizedPhone || "0000000000",
                 message: data?.meetingPoint || "Site Visit Scheduled via Portal",
               });
             }
             await crmApi.updateEnquiryStatus(enquiry.id, "SITE_VISIT");
-            await queryClient.invalidateQueries({
-              queryKey: ["crm-enquiry-detail", resolvedLeadId],
-            });
+            await invalidateDetailCaches();
             setInternalVisitModalOpen(false);
             toast.success("Site visit scheduled & lead status updated!");
           } catch {
@@ -683,9 +830,45 @@ export const PortalLeadDetail = ({
         }}
       />
 
+      <ScheduleFollowUpModal
+        isOpen={internalFollowUpModalOpen}
+        onClose={() => setInternalFollowUpModalOpen(false)}
+        leadName={leadName}
+        onSave={async (data: FollowUpPayload) => {
+          if (!can("lead.update")) {
+            toast.error("You do not have permission to schedule follow-ups.");
+            return;
+          }
+          try {
+            await crmApi.createFollowUp({
+              leadInquiryId: enquiry.id,
+              type: data.type,
+              followUpTime: data.followUpTime,
+              message: data.message,
+            });
+            await invalidateDetailCaches();
+            setInternalFollowUpModalOpen(false);
+            toast.success("Follow-up scheduled!");
+          } catch {
+            toast.error("Could not schedule follow-up.");
+          }
+        }}
+      />
+
       <LeadsPriorityModal
         isOpen={internalPriorityModalOpen}
         onClose={() => setInternalPriorityModalOpen(false)}
+        lead={{
+          name: leadName,
+          phone: leadPhone,
+          priority:
+            leadPriority === "Hot" ||
+            leadPriority === "Warm" ||
+            leadPriority === "Cold" ||
+            leadPriority === "Medium"
+              ? leadPriority
+              : "Warm",
+        }}
         currentPriority={leadPriority}
         onSelectPriority={async (p: string) => {
           if (!can("lead.update")) {
@@ -697,9 +880,17 @@ export const PortalLeadDetail = ({
           setInternalPriorityModalOpen(false);
           try {
             await crmApi.updateEnquiryComment(enquiry.id, `Priority: ${p}`);
-            await queryClient.invalidateQueries({
-              queryKey: ["crm-enquiry-detail", resolvedLeadId],
-            });
+            await Promise.all([
+              queryClient.invalidateQueries({
+                queryKey: ["crm-enquiry-detail", resolvedLeadId],
+              }),
+              queryClient.invalidateQueries({
+                queryKey: ["crm-follow-ups", resolvedLeadId],
+              }),
+              queryClient.invalidateQueries({ queryKey: ["crm-follow-ups"] }),
+              queryClient.invalidateQueries({ queryKey: ["header", "recent-enquiries"] }),
+              queryClient.invalidateQueries({ queryKey: ["dashboard", "leads-chart"] }),
+            ]);
             toast.success(`Lead priority updated to ${p}!`);
           } catch {
             setOverridePriority(prev);
@@ -721,11 +912,25 @@ export const PortalLeadDetail = ({
             typeof payload === "string"
               ? payload
               : payload?.selectedMembers?.join(", ") || "Team Member";
+          const assigneeMemberId =
+            typeof payload === "object" ? payload?.selectedMemberIds?.[0] : undefined;
           try {
-            await crmApi.updateEnquiryComment(enquiry.id, `Assigned to: ${agentLabel}`);
-            await queryClient.invalidateQueries({
-              queryKey: ["crm-enquiry-detail", resolvedLeadId],
-            });
+            if (assigneeMemberId) {
+              await crmApi.assignLead(enquiry.id, assigneeMemberId);
+            } else {
+              await crmApi.updateEnquiryComment(enquiry.id, `Assigned to: ${agentLabel}`);
+            }
+            await Promise.all([
+              queryClient.invalidateQueries({
+                queryKey: ["crm-enquiry-detail", resolvedLeadId],
+              }),
+              queryClient.invalidateQueries({
+                queryKey: ["crm-follow-ups", resolvedLeadId],
+              }),
+              queryClient.invalidateQueries({ queryKey: ["crm-follow-ups"] }),
+              queryClient.invalidateQueries({ queryKey: ["header", "recent-enquiries"] }),
+              queryClient.invalidateQueries({ queryKey: ["dashboard", "leads-chart"] }),
+            ]);
             setInternalReassignModalOpen(false);
             toast.success(`Lead assigned to ${agentLabel}!`);
           } catch {

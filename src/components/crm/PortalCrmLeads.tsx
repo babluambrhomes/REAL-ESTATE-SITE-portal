@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import {
   Search,
@@ -13,19 +14,28 @@ import {
   RotateCw,
   ClipboardList,
   Target,
-  Zap,
   Edit3,
   Trash2,
-  SlidersHorizontal,
+  RotateCcw,
 } from "lucide-react";
 import {
   LeadsPriorityModal,
   AddNoteModal,
   ScheduleSiteVisitModal,
+  ScheduleFollowUpModal,
   BulkAssignLeadsModal,
+  ImportLeadsModal,
+  type FollowUpPayload,
+  type ImportedLeadInput,
+  type SiteVisitModalPayload,
 } from "@/components/shared/PortalModals";
-import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
-import { formatPriceInr } from "@/lib/features/property/propertyAdapter";
+import { crmApi, type ApiEnquiry, type ApiFollowUp } from "@/lib/features/crm/crmApi";
+import { propertyApi } from "@/lib/features/property/propertyApi";
+import {
+  formatPriceInr,
+  isUnoptimizedPropertyImage,
+  resolvePropertyImageUrl,
+} from "@/lib/features/property/propertyAdapter";
 import { LeadStatus } from "@/types";
 import { usePermissions } from "@/lib/auth/usePermissions";
 import { Can } from "@/components/auth/Can";
@@ -35,8 +45,11 @@ interface CrmLeadRow {
   id: string;
   no: string;
   name: string;
+  initials: string;
   phone: string;
   email?: string;
+  propertyId?: string;
+  propertyImage: string;
   property: string;
   project: string;
   price: string;
@@ -44,17 +57,236 @@ interface CrmLeadRow {
   status: string;
   priority: "Hot" | "Warm" | "Cold" | "Medium";
   assignedTo: string;
+  rawCreatedAt: string;
   lastActive: string;
   lastActiveAction: string;
+  rawFollowUpTime: string | null;
   followUpDate: string;
   followUpTime: string;
   followUpColor: string;
 }
 
+const LEAD_STATUS_PIPELINE_OPTIONS = [
+  "New",
+  "Contacted",
+  "Site Visit",
+  "Negotiation",
+  "Converted",
+  "Not Respond",
+] as const;
+
 interface PortalCrmLeadsProps {
   onSelectLead?: (leadId: string) => void;
   initialTab?: string;
   onTabChange?: (tab: string) => void;
+}
+
+async function loadCrmLeadsFromApi(): Promise<{
+  leads: CrmLeadRow[];
+  leadsRejected: boolean;
+  stats: { total: string; new: number; siteVisit: number; converted: number; cancelled: number };
+}> {
+  const [leadsRes, statsRes] = await Promise.allSettled([
+    crmApi.getEnquiries({ limit: 50 }),
+    crmApi.getEnquiryStats(),
+  ]);
+
+  const followUpMap = new Map<string, { followUpTime: string; type: string }>();
+  let mapped: CrmLeadRow[] = [];
+  const leadsRejected = leadsRes.status === "rejected";
+
+  if (leadsRes.status === "fulfilled") {
+    const payload = leadsRes.value?.data;
+    const enquiriesList: ApiEnquiry[] = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.data)
+        ? payload.data
+        : [];
+
+    if (enquiriesList.length > 0) {
+      try {
+        const followUpsRes = await crmApi.getFollowUps({ limit: 50 });
+        const rawFu = followUpsRes?.data as
+          | Array<{ leadInquiryId?: string; followUpTime?: string; type?: string; status?: string }>
+          | { data?: Array<{ leadInquiryId?: string; followUpTime?: string; type?: string; status?: string }> }
+          | undefined;
+        const fuList = Array.isArray(rawFu)
+          ? rawFu
+          : Array.isArray(rawFu?.data)
+            ? rawFu.data
+            : [];
+        for (const fu of fuList) {
+          if (
+            fu.leadInquiryId &&
+            fu.followUpTime &&
+            fu.status !== "CANCELLED" &&
+            !followUpMap.has(fu.leadInquiryId)
+          ) {
+            followUpMap.set(fu.leadInquiryId, {
+              followUpTime: fu.followUpTime,
+              type: fu.type || "CALL",
+            });
+          }
+        }
+      } catch {
+        // Follow-ups endpoint may be unavailable when no follow-ups exist yet
+      }
+    }
+
+    const statusLabelMap: Record<string, string> = {
+      NEW: "New",
+      CONTACTED: "Contacted",
+      IN_PROGRESS: "Contacted",
+      SITE_VISIT: "Site Visit",
+      CONFIRMED: "Site Visit",
+      RESCHEDULED: "Site Visit",
+      NEGOTIATION: "Negotiation",
+      WON: "Converted",
+      COMPLETED: "Converted",
+      CONVERTED: "Converted",
+      CLOSED_WON: "Converted",
+      LOST: "Not Respond",
+      NO_SHOW: "Not Respond",
+      NOT_RESPOND: "Not Respond",
+      CANCELLED: "Not Respond",
+      CLOSED_LOST: "Not Respond",
+    };
+
+    mapped = enquiriesList.map((item, idx) => {
+      const commentText = item.comment || "";
+      const priorityMatch = /Priority:\s*(Hot|Warm|Cold|Medium)/i.exec(commentText);
+      const rawPriority = priorityMatch
+        ? priorityMatch[1][0].toUpperCase() + priorityMatch[1].slice(1).toLowerCase()
+        : commentText.toLowerCase().includes("hot")
+          ? "Hot"
+          : "Warm";
+      const detectedPriority: CrmLeadRow["priority"] =
+        rawPriority === "Hot" ||
+        rawPriority === "Warm" ||
+        rawPriority === "Cold" ||
+        rawPriority === "Medium"
+          ? rawPriority
+          : "Warm";
+
+      const assignedMatch = /Assigned to:\s*([^\n\r|]+)/i.exec(commentText);
+      const serverAssignee =
+        typeof item.assignedTo === "string"
+          ? item.assignedTo
+          : item.assignedTo
+            ? [item.assignedTo.firstName, item.assignedTo.lastName].filter(Boolean).join(" ") ||
+              item.assignedTo.name ||
+              item.assignedTo.email ||
+              ""
+            : "";
+      const detectedAssignee = serverAssignee || assignedMatch?.[1]?.trim() || "Unassigned";
+
+      const numericMinPrice =
+        item.property?.minPrice !== undefined && item.property?.minPrice !== null
+          ? Number(item.property.minPrice)
+          : NaN;
+
+      const createdLabel = item.createdAt
+        ? new Date(item.createdAt).toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+          })
+        : "—";
+
+      const scheduledFollowUp = followUpMap.get(item.id);
+      const fuDate = scheduledFollowUp
+        ? new Date(scheduledFollowUp.followUpTime).toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+          })
+        : null;
+      const fuTime = scheduledFollowUp
+        ? new Date(scheduledFollowUp.followUpTime).toLocaleTimeString("en-IN", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "";
+
+      const leadDisplayName = item.name || "Unnamed Lead";
+      const initials =
+        leadDisplayName
+          .split(" ")
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0]?.toUpperCase() ?? "")
+          .join("") || "L";
+
+      return {
+        id: item.id,
+        no: `${idx + 1}.`,
+        name: leadDisplayName,
+        initials,
+        phone: item.phone || "—",
+        email: item.email,
+        propertyId: item.property?.id,
+        propertyImage: resolvePropertyImageUrl(
+          item.property?.featuredImage,
+          "/images/properties/tower-popular-figma.jpg"
+        ),
+        property: item.property?.title || "Property Enquiry",
+        project: item.property?.propertyType || "Enquiry",
+        price: !Number.isNaN(numericMinPrice) ? formatPriceInr(numericMinPrice) : "—",
+        location: item.property?.city || "—",
+        status: statusLabelMap[item.status] || item.status || "New",
+        priority: detectedPriority,
+        assignedTo: detectedAssignee,
+        rawCreatedAt: item.createdAt || "",
+        lastActive: createdLabel,
+        lastActiveAction: item.message ? item.message.slice(0, 32) : "Enquiry Submitted",
+        rawFollowUpTime: scheduledFollowUp?.followUpTime ?? null,
+        followUpDate: scheduledFollowUp
+          ? `${scheduledFollowUp.type} • ${fuDate}`
+          : item.status === "NEW"
+            ? "Pending"
+            : "—",
+        followUpTime: fuTime,
+        followUpColor: scheduledFollowUp
+          ? "text-[#1865F2] font-bold"
+          : item.status === "NEW"
+            ? "text-[#EF4444] font-bold"
+            : "text-slate-400",
+      };
+    });
+  }
+
+  const s =
+    statsRes.status === "fulfilled" && statsRes.value?.data
+      ? statsRes.value.data
+      : null;
+  const totalNum = s?.total ?? mapped.length;
+
+  return {
+    leads: mapped,
+    leadsRejected,
+    stats: {
+      total: totalNum.toLocaleString("en-IN"),
+      new: s?.new ?? s?.NEW ?? mapped.filter((l) => l.status === "New").length,
+      siteVisit:
+        s?.siteVisit ??
+        s?.SITE_VISIT ??
+        mapped.filter((l) => l.status === "Site Visit").length,
+      converted:
+        s?.won ??
+        s?.WON ??
+        s?.converted ??
+        s?.CONVERTED ??
+        mapped.filter((l) => l.status === "Converted").length,
+      cancelled:
+        s?.lost ??
+        s?.LOST ??
+        s?.noShow ??
+        s?.NO_SHOW ??
+        s?.cancelled ??
+        s?.CANCELLED ??
+        s?.NOT_RESPOND ??
+        s?.closedLost ??
+        mapped.filter((l) => l.status === "Not Respond" || l.status === "0 Respond").length,
+    },
+  };
 }
 
 export const PortalCrmLeads = ({
@@ -63,6 +295,7 @@ export const PortalCrmLeads = ({
   onTabChange,
 }: PortalCrmLeadsProps) => {
   const { can } = usePermissions();
+  const queryClient = useQueryClient();
   const [selectedTab, setSelectedTab] = useState<string | null>(null);
   const activeTab = selectedTab ?? initialTab ?? "All Leads";
   const [leads, setLeads] = useState<CrmLeadRow[]>([]);
@@ -90,154 +323,91 @@ export const PortalCrmLeads = ({
     );
   };
 
-  useEffect(() => {
-    let isMounted = true;
-    const fetchLiveLeads = async () => {
-      try {
-        setLoading(true);
-        const [leadsRes, statsRes] = await Promise.allSettled([
-          crmApi.getEnquiries({ limit: 100 }),
-          crmApi.getEnquiryStats(),
-        ]);
-
-        let mapped: CrmLeadRow[] = [];
-        if (leadsRes.status === "fulfilled" && isMounted) {
-          const payload = leadsRes.value?.data;
-          const enquiriesList: ApiEnquiry[] = Array.isArray(payload)
-            ? payload
-            : Array.isArray(payload?.data)
-            ? payload.data
-            : [];
-
-          const statusLabelMap: Record<string, string> = {
-            NEW: "New",
-            CONTACTED: "Contacted",
-            IN_PROGRESS: "Contacted",
-            SITE_VISIT: "Site Visit",
-            CONFIRMED: "Site Visit",
-            RESCHEDULED: "Site Visit",
-            NEGOTIATION: "Negotiation",
-            WON: "Converted",
-            COMPLETED: "Converted",
-            CONVERTED: "Converted",
-            CLOSED_WON: "Converted",
-            LOST: "Not Respond",
-            NO_SHOW: "Not Respond",
-            NOT_RESPOND: "Not Respond",
-            CANCELLED: "Not Respond",
-            CLOSED_LOST: "Not Respond",
-          };
-
-          mapped = enquiriesList.map((item, idx) => {
-            const commentText = item.comment || "";
-            const priorityMatch = /Priority:\s*(Hot|Warm|Cold|Medium)/i.exec(commentText);
-            const rawPriority = priorityMatch
-              ? priorityMatch[1][0].toUpperCase() + priorityMatch[1].slice(1).toLowerCase()
-              : commentText.toLowerCase().includes("hot")
-              ? "Hot"
-              : "Warm";
-            const detectedPriority: CrmLeadRow["priority"] =
-              rawPriority === "Hot" ||
-              rawPriority === "Warm" ||
-              rawPriority === "Cold" ||
-              rawPriority === "Medium"
-                ? rawPriority
-                : "Warm";
-
-            const numericMinPrice =
-              item.property?.minPrice !== undefined && item.property?.minPrice !== null
-                ? Number(item.property.minPrice)
-                : NaN;
-
-            const createdLabel = item.createdAt
-              ? new Date(item.createdAt).toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                })
-              : "—";
-
-            return {
-              id: item.id,
-              no: `${idx + 1}.`,
-              name: item.name || "Unnamed Lead",
-              phone: item.phone || "—",
-              email: item.email,
-              property: item.property?.title || "Property Enquiry",
-              project: item.property?.propertyType || "Enquiry",
-              price: !Number.isNaN(numericMinPrice) ? formatPriceInr(numericMinPrice) : "—",
-              location: item.property?.city || "—",
-              status: statusLabelMap[item.status] || item.status || "New",
-              priority: detectedPriority,
-              assignedTo: "Unassigned",
-              lastActive: createdLabel,
-              lastActiveAction: item.message ? item.message.slice(0, 32) : "Enquiry Submitted",
-              followUpDate: item.status === "NEW" ? "Pending" : "—",
-              followUpTime: "",
-              followUpColor:
-                item.status === "NEW" ? "text-[#EF4444] font-bold" : "text-slate-400",
-            };
-          });
-          setLeads(mapped);
-        } else if (leadsRes.status === "rejected" && isMounted) {
-          toast.error("Could not load leads.");
-        }
-
-        if (isMounted) {
-          const s =
-            statsRes.status === "fulfilled" && statsRes.value?.data
-              ? statsRes.value.data
-              : null;
-          const totalNum = s?.total ?? mapped.length;
-          setStats({
-            total: totalNum.toLocaleString("en-IN"),
-            new: s?.new ?? s?.NEW ?? mapped.filter((l) => l.status === "New").length,
-            siteVisit:
-              s?.siteVisit ??
-              s?.SITE_VISIT ??
-              mapped.filter((l) => l.status === "Site Visit").length,
-            converted:
-              s?.won ??
-              s?.WON ??
-              s?.converted ??
-              s?.CONVERTED ??
-              mapped.filter((l) => l.status === "Converted").length,
-            cancelled:
-              s?.lost ??
-              s?.LOST ??
-              s?.noShow ??
-              s?.NO_SHOW ??
-              s?.cancelled ??
-              s?.CANCELLED ??
-              s?.NOT_RESPOND ??
-              s?.closedLost ??
-              mapped.filter((l) => l.status === "Not Respond" || l.status === "0 Respond").length,
-          });
-        }
-      } catch {
-        if (isMounted) toast.error("Could not load leads.");
-      } finally {
-        if (isMounted) setLoading(false);
+  const fetchLiveLeads = useCallback(async () => {
+    try {
+      const result = await loadCrmLeadsFromApi();
+      if (result.leadsRejected) {
+        toast.error("Could not load leads.");
+      } else {
+        setLeads(result.leads);
       }
-    };
+      setStats(result.stats);
+    } catch {
+      toast.error("Could not load leads.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    fetchLiveLeads();
+  useEffect(() => {
+    let active = true;
+    loadCrmLeadsFromApi()
+      .then((result) => {
+        if (!active) return;
+        if (result.leadsRejected) {
+          toast.error("Could not load leads.");
+        } else {
+          setLeads(result.leads);
+        }
+        setStats(result.stats);
+      })
+      .catch(() => {
+        if (active) toast.error("Could not load leads.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
-      isMounted = false;
+      active = false;
     };
   }, []);
 
   const [searchVal, setSearchVal] = useState("");
-  const [filterLocation, setFilterLocation] = useState("All");
-  const [filterStatus, setFilterStatus] = useState("All");
-  const [filterPriority, setFilterPriority] = useState("All");
+  const [filterPropertyType, setFilterPropertyType] = useState("Property Type");
+  const [filterLocation, setFilterLocation] = useState("Location");
+  const [filterStatus, setFilterStatus] = useState("Status");
+  const [filterPriority, setFilterPriority] = useState("Priority");
+  const [filterLastActive, setFilterLastActive] = useState("Last Active");
+  const [filterFollowUp, setFilterFollowUp] = useState("Follow Up");
   const [contextMenuLeadId, setContextMenuLeadId] = useState<string | null>(null);
 
   // Modal controls
   const [priorityModalOpen, setPriorityModalOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [siteVisitModalOpen, setSiteVisitModalOpen] = useState(false);
+  const [followUpModalOpen, setFollowUpModalOpen] = useState(false);
   const [bulkAssignModalOpen, setBulkAssignModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [activeLead, setActiveLead] = useState<CrmLeadRow | null>(null);
+
+  const { data: todayReminders = [] } = useQuery<ApiFollowUp[]>({
+    queryKey: ["crm-follow-ups", "today"],
+    enabled: can("lead.read"),
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await crmApi.getTodayFollowUps();
+        const raw = res?.data as ApiFollowUp[] | { data?: ApiFollowUp[] } | undefined;
+        return Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const invalidateCrmCaches = async (leadId?: string) => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["crm-follow-ups"] }),
+      queryClient.invalidateQueries({ queryKey: ["header", "recent-enquiries"] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard", "leads-chart"] }),
+      queryClient.invalidateQueries({ queryKey: ["properties", "tab-leads"] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+      ...(leadId
+        ? [queryClient.invalidateQueries({ queryKey: ["crm-enquiry-detail", leadId] })]
+        : []),
+    ]);
+    await fetchLiveLeads();
+  };
 
   const handleUpdateStatus = async (leadId: string, newStatus: string) => {
     if (!can("lead.update")) {
@@ -261,6 +431,7 @@ export const PortalCrmLeads = ({
     try {
       const apiCode = statusApiMap[newStatus] || newStatus.toUpperCase();
       await crmApi.updateEnquiryStatus(leadId, apiCode);
+      await invalidateCrmCaches(leadId);
       toast.success(`Lead status updated to ${newStatus}`);
     } catch {
       setLeads(previousLeads);
@@ -314,21 +485,169 @@ export const PortalCrmLeads = ({
     }
     try {
       await crmApi.updateEnquiryComment(activeLead.id, noteText);
+      await invalidateCrmCaches(activeLead.id);
       toast.success("Note saved to lead!");
     } catch {
       toast.error("Could not save note.");
     }
   };
 
-  const handleSaveSiteVisit = async () => {
+  const handleSaveSiteVisit = async (visitData?: SiteVisitModalPayload) => {
     if (!can("siteVisit.update") || !can("lead.update")) {
       toast.error("You do not have permission to schedule site visits.");
       return;
     }
-    setSiteVisitModalOpen(false);
-    if (activeLead) {
+    if (!activeLead) return;
+    try {
+      if (activeLead.propertyId && propertyApi.isUUID(activeLead.propertyId)) {
+        const cleanPhone = activeLead.phone.replace(/[^\d+]/g, "");
+        await propertyApi.bookSiteVisit({
+          propertyId: activeLead.propertyId,
+          visitDate: visitData?.visitDate || visitData?.date || new Date().toISOString().slice(0, 10),
+          startTime: visitData?.startTime || "14:00",
+          ...(visitData?.endTime ? { endTime: visitData.endTime } : {}),
+          name: activeLead.name,
+          ...(activeLead.email ? { email: activeLead.email } : {}),
+          phone: cleanPhone || "0000000000",
+          message: visitData?.meetingPoint || "Site Visit Scheduled via Portal CRM",
+        });
+      }
+      setSiteVisitModalOpen(false);
       await handleUpdateStatus(activeLead.id, "Site Visit");
+    } catch {
+      toast.error("Could not schedule site visit.");
     }
+  };
+  const handleSaveFollowUp = async (data: FollowUpPayload) => {
+    if (!can("lead.update")) {
+      toast.error("You do not have permission to schedule follow-ups.");
+      return;
+    }
+    if (!activeLead) return;
+    try {
+      await crmApi.createFollowUp({
+        leadInquiryId: activeLead.id,
+        type: data.type,
+        followUpTime: data.followUpTime,
+        message: data.message,
+      });
+      const formattedDate = new Date(data.followUpTime).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+      });
+      const formattedTime = new Date(data.followUpTime).toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      setLeads((prev) =>
+        prev.map((l) =>
+          l.id === activeLead.id
+            ? {
+                ...l,
+                followUpDate: `${data.type} • ${formattedDate}`,
+                followUpTime: formattedTime,
+                followUpColor: "text-[#1865F2] font-bold",
+              }
+            : l
+        )
+      );
+      await invalidateCrmCaches(activeLead.id);
+      setFollowUpModalOpen(false);
+      toast.success("Follow-up scheduled!");
+    } catch {
+      toast.error("Could not schedule follow-up.");
+    }
+  };
+
+  const handleImportLeads = async (rows: ImportedLeadInput[]) => {
+    if (!can("lead.update")) {
+      toast.error("You do not have permission to import leads.");
+      return;
+    }
+    const results = await Promise.allSettled(
+      rows.map((row) =>
+        propertyApi.submitEnquiry({
+          name: row.name,
+          email: row.email,
+          phone: row.phone,
+          source: "ENQUIRY_FORM",
+          message: row.message || "Imported via Portal CRM",
+        })
+      )
+    );
+    const createdRows: CrmLeadRow[] = [];
+    results.forEach((res, idx) => {
+      if (res.status === "fulfilled") {
+        const created = (res.value as { data?: ApiEnquiry })?.data;
+        const srcRow = rows[idx];
+        const leadName = created?.name || srcRow.name;
+        const initials =
+          leadName
+            .split(" ")
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((part) => part[0]?.toUpperCase() ?? "")
+            .join("") || "L";
+        createdRows.push({
+          id: created?.id || `imported-${Date.now()}-${idx}`,
+          no: "1.",
+          name: leadName,
+          initials,
+          phone: created?.phone || srcRow.phone,
+          email: created?.email || srcRow.email,
+          propertyId: created?.property?.id,
+          propertyImage: resolvePropertyImageUrl(
+            created?.property?.featuredImage,
+            "/images/properties/tower-popular-figma.jpg"
+          ),
+          property: created?.property?.title || "General Lead",
+          project: created?.property?.propertyType || "Enquiry",
+          price: "—",
+          location: created?.property?.city || "—",
+          status: "New",
+          priority: "Warm",
+          assignedTo: "Unassigned",
+          rawCreatedAt: created?.createdAt || new Date().toISOString(),
+          lastActive: "Today",
+          lastActiveAction: (srcRow.message || "Imported Lead").slice(0, 32),
+          rawFollowUpTime: null,
+          followUpDate: "Pending",
+          followUpTime: "",
+          followUpColor: "text-[#EF4444] font-bold",
+        });
+      }
+    });
+    if (createdRows.length === 0) {
+      toast.error("Could not import leads. Check fields and try again.");
+      return;
+    }
+    setLeads((prev) =>
+      [...createdRows, ...prev].map((item, idx) => ({ ...item, no: `${idx + 1}.` }))
+    );
+    await invalidateCrmCaches();
+    setImportModalOpen(false);
+    toast.success(`Imported ${createdRows.length} lead(s) successfully!`);
+  };
+
+  const handleDeleteLead = async (leadId: string) => {
+    if (!can("lead.delete")) {
+      toast.error("You do not have permission to delete leads.");
+      return;
+    }
+    const previousLeads = leads;
+    setContextMenuLeadId(null);
+    setLeads((prev) => prev.filter((l) => l.id !== leadId));
+    if (propertyApi.isUUID(leadId)) {
+      try {
+        await crmApi.deleteEnquiry(leadId);
+        await invalidateCrmCaches(leadId);
+      } catch {
+        setLeads(previousLeads);
+        toast.error("Could not delete lead.");
+        return;
+      }
+    }
+    toast.success("Lead removed");
   };
 
   const getStatusBadge = (status: string) => {
@@ -366,6 +685,11 @@ export const PortalCrmLeads = ({
     }
   };
 
+  const isSameDay = (dateA: Date, dateB: Date) =>
+    dateA.getFullYear() === dateB.getFullYear() &&
+    dateA.getMonth() === dateB.getMonth() &&
+    dateA.getDate() === dateB.getDate();
+
   const filteredLeads = leads.filter((item) => {
     const matchesSearch =
       item.name.toLowerCase().includes(searchVal.toLowerCase()) ||
@@ -374,11 +698,62 @@ export const PortalCrmLeads = ({
       item.location.toLowerCase().includes(searchVal.toLowerCase());
 
     if (!matchesSearch) return false;
-    if (filterLocation !== "Location" && !item.location.toLowerCase().includes(filterLocation.toLowerCase())) {
+    if (
+      filterPropertyType !== "Property Type" &&
+      !item.project.toLowerCase().includes(filterPropertyType.toLowerCase())
+    ) {
       return false;
     }
-    if (filterStatus !== "Status" && item.status !== filterStatus) return false;
-    if (filterPriority !== "Priority" && item.priority !== filterPriority) return false;
+    if (
+      filterLocation !== "Location" &&
+      filterLocation !== "All" &&
+      !item.location.toLowerCase().includes(filterLocation.toLowerCase())
+    ) {
+      return false;
+    }
+    if (filterStatus !== "Status" && filterStatus !== "All" && item.status !== filterStatus) {
+      return false;
+    }
+    if (
+      filterPriority !== "Priority" &&
+      filterPriority !== "All" &&
+      item.priority !== filterPriority
+    ) {
+      return false;
+    }
+
+    if (filterLastActive !== "Last Active") {
+      if (!item.rawCreatedAt) return false;
+      const createdDate = new Date(item.rawCreatedAt);
+      const now = new Date();
+      if (filterLastActive === "Today" && !isSameDay(createdDate, now)) return false;
+      if (filterLastActive === "Yesterday") {
+        const yesterday = new Date(now);
+        yesterday.setDate(now.getDate() - 1);
+        if (!isSameDay(createdDate, yesterday)) return false;
+      }
+      if (filterLastActive === "Last 7 Days") {
+        const sevenDaysAgo = new Date(now);
+        sevenDaysAgo.setDate(now.getDate() - 7);
+        if (createdDate < sevenDaysAgo) return false;
+      }
+    }
+
+    if (filterFollowUp !== "Follow Up") {
+      if (filterFollowUp === "Pending") {
+        if (item.followUpDate !== "Pending") return false;
+      } else {
+        if (!item.rawFollowUpTime) return false;
+        const fuDate = new Date(item.rawFollowUpTime);
+        const now = new Date();
+        if (filterFollowUp === "Today" && !isSameDay(fuDate, now)) return false;
+        if (filterFollowUp === "Tomorrow") {
+          const tomorrow = new Date(now);
+          tomorrow.setDate(now.getDate() + 1);
+          if (!isSameDay(fuDate, tomorrow)) return false;
+        }
+      }
+    }
 
     if (activeTab === "All Leads") return true;
     if (activeTab === "New") return item.status === "New";
@@ -390,6 +765,17 @@ export const PortalCrmLeads = ({
       return item.status === "0 Respond" || item.status === "Not Respond";
     return true;
   });
+
+  const resetAllFilters = () => {
+    setSearchVal("");
+    setFilterPropertyType("Property Type");
+    setFilterLocation("Location");
+    setFilterStatus("Status");
+    setFilterPriority("Priority");
+    setFilterLastActive("Last Active");
+    setFilterFollowUp("Follow Up");
+    toast.success("Filters cleared");
+  };
 
   return (
     <div className="space-y-6 font-jakarta pb-12 antialiased">
@@ -408,13 +794,7 @@ export const PortalCrmLeads = ({
           {/* Import Leads Button */}
           <button
             type="button"
-            onClick={() => {
-              const input = document.createElement("input");
-              input.type = "file";
-              input.accept = ".csv,.xlsx";
-              input.onchange = () => toast.success("Leads file selected for import!");
-              input.click();
-            }}
+            onClick={() => setImportModalOpen(true)}
             className={`px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs flex items-center gap-1.5 cursor-pointer transition-colors ${
               can("lead.update") ? "" : "hidden"
             }`}
@@ -459,7 +839,15 @@ export const PortalCrmLeads = ({
           <button
             type="button"
             onClick={() => {
-              setActiveLead(leads[0]);
+              const targetLead =
+                leads.find((l) => l.id === selectedLeads[0]) ??
+                filteredLeads[0] ??
+                leads[0];
+              if (!targetLead) {
+                toast("Add or import a lead first.", { icon: "ℹ️" });
+                return;
+              }
+              setActiveLead(targetLead);
               setNoteModalOpen(true);
             }}
             className={`px-4 py-2 rounded-lg bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -471,6 +859,39 @@ export const PortalCrmLeads = ({
           </button>
         </div>
       </div>
+
+      {todayReminders.length > 0 && (
+        <div className="rounded-xl border border-blue-200/80 bg-[#EFF6FF] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs">
+            <RotateCw size={14} className="text-[#1865F2] shrink-0" />
+            <span className="font-bold text-[#0B132B]">
+              Today&apos;s Follow-Up Reminders ({todayReminders.length}):
+            </span>
+            <span className="text-slate-600">
+              {todayReminders
+                .slice(0, 3)
+                .map((r) => {
+                  const matchedLead = leads.find((l) => l.id === r.leadInquiryId);
+                  const timeStr = r.followUpTime
+                    ? new Date(r.followUpTime).toLocaleTimeString("en-IN", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : "";
+                  return `${matchedLead?.name || "Lead"} (${r.type || "CALL"}${timeStr ? ` @ ${timeStr}` : ""})`;
+                })
+                .join(" • ")}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFilterFollowUp("Today")}
+            className="text-xs font-bold text-[#1865F2] hover:underline cursor-pointer shrink-0"
+          >
+            Filter Today →
+          </button>
+        </div>
+      )}
 
       {/* 2. 5 KPI Metric Cards (Figma 1:1) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -659,10 +1080,16 @@ export const PortalCrmLeads = ({
           />
         </div>
 
-        <select className="h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white cursor-pointer focus:outline-none focus:border-[#1865F2]">
-          <option>Property Type</option>
-          <option>Residential</option>
-          <option>Commercial</option>
+        <select
+          value={filterPropertyType}
+          onChange={(e) => setFilterPropertyType(e.target.value)}
+          className="h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white cursor-pointer focus:outline-none focus:border-[#1865F2]"
+        >
+          <option value="Property Type">Property Type</option>
+          <option value="Apartment">Apartment</option>
+          <option value="House">House / Villa</option>
+          <option value="Commercial">Commercial</option>
+          <option value="Plot">Plot / Land</option>
         </select>
 
         <select
@@ -687,7 +1114,9 @@ export const PortalCrmLeads = ({
           <option value="New">New</option>
           <option value="Contacted">Contacted</option>
           <option value="Site Visit">Site Visit</option>
+          <option value="Negotiation">Negotiation</option>
           <option value="Converted">Converted</option>
+          <option value="Not Respond">Not Respond</option>
         </select>
 
         <select
@@ -699,18 +1128,29 @@ export const PortalCrmLeads = ({
           <option value="Hot">Hot</option>
           <option value="Warm">Warm</option>
           <option value="Cold">Cold</option>
+          <option value="Medium">Medium</option>
         </select>
 
-        <select className="h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white cursor-pointer focus:outline-none focus:border-[#1865F2]">
-          <option>Last Active</option>
-          <option>Today</option>
-          <option>Yesterday</option>
+        <select
+          value={filterLastActive}
+          onChange={(e) => setFilterLastActive(e.target.value)}
+          className="h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white cursor-pointer focus:outline-none focus:border-[#1865F2]"
+        >
+          <option value="Last Active">Last Active</option>
+          <option value="Today">Today</option>
+          <option value="Yesterday">Yesterday</option>
+          <option value="Last 7 Days">Last 7 Days</option>
         </select>
 
-        <select className="h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white cursor-pointer focus:outline-none focus:border-[#1865F2]">
-          <option>Follow Up</option>
-          <option>Today</option>
-          <option>Tomorrow</option>
+        <select
+          value={filterFollowUp}
+          onChange={(e) => setFilterFollowUp(e.target.value)}
+          className="h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white cursor-pointer focus:outline-none focus:border-[#1865F2]"
+        >
+          <option value="Follow Up">Follow Up</option>
+          <option value="Today">Today</option>
+          <option value="Tomorrow">Tomorrow</option>
+          <option value="Pending">Pending</option>
         </select>
 
         <Can action="lead.update">
@@ -725,11 +1165,11 @@ export const PortalCrmLeads = ({
 
         <button
           type="button"
-          onClick={() => toast.success("Filter settings")}
+          onClick={resetAllFilters}
           className="w-10 h-10 rounded-lg bg-[#EAF2FF] text-[#1865F2] hover:bg-blue-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          title="Filter options"
+          title="Reset filters"
         >
-          <SlidersHorizontal size={16} />
+          <RotateCcw size={15} />
         </button>
       </div>
 
@@ -803,14 +1243,8 @@ export const PortalCrmLeads = ({
                       onClick={() => onSelectLead?.(row.id)}
                       className="flex items-center gap-2.5 cursor-pointer group"
                     >
-                      <div className="w-8 h-8 rounded-full overflow-hidden bg-slate-200 shrink-0 border border-slate-200">
-                        <Image
-                          src="/agents/aman-singh.png"
-                          alt={row.name}
-                          width={32}
-                          height={32}
-                          className="object-cover"
-                        />
+                      <div className="w-8 h-8 rounded-full bg-[#EAF2FF] text-[#1865F2] font-bold text-[11px] flex items-center justify-center shrink-0 border border-[#BFDBFE]">
+                        {row.initials}
                       </div>
                       <div className="min-w-0">
                         <span className="font-bold text-slate-800 block text-[11.5px] group-hover:text-[#1865F2] transition-colors truncate">
@@ -828,9 +1262,11 @@ export const PortalCrmLeads = ({
                     <div className="flex items-center gap-2">
                       <div className="relative w-11 h-9 rounded-md overflow-hidden bg-slate-100 shrink-0 border border-slate-200">
                         <Image
-                          src="/images/properties/tower-popular-figma.jpg"
-                          alt="thumb"
+                          src={row.propertyImage}
+                          alt={row.property}
                           fill
+                          unoptimized={isUnoptimizedPropertyImage(row.propertyImage)}
+                          sizes="44px"
                           className="object-cover"
                         />
                       </div>
@@ -855,13 +1291,36 @@ export const PortalCrmLeads = ({
 
                   {/* 5. Status */}
                   <td className="py-3.5 px-3 whitespace-nowrap">
-                    <span
-                      className={`px-3 py-1 rounded-md border text-[11px] font-semibold inline-block ${getStatusBadge(
-                        row.status
-                      )}`}
-                    >
-                      {row.status}
-                    </span>
+                    {can("lead.update") ? (
+                      <select
+                        aria-label={`Status for ${row.name}`}
+                        value={
+                          LEAD_STATUS_PIPELINE_OPTIONS.includes(
+                            row.status as (typeof LEAD_STATUS_PIPELINE_OPTIONS)[number]
+                          )
+                            ? row.status
+                            : "New"
+                        }
+                        onChange={(e) => void handleUpdateStatus(row.id, e.target.value)}
+                        className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer focus:outline-none ${getStatusBadge(
+                          row.status
+                        )}`}
+                      >
+                        {LEAD_STATUS_PIPELINE_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt} className="bg-white text-slate-800">
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span
+                        className={`px-3 py-1 rounded-md border text-[11px] font-semibold inline-block ${getStatusBadge(
+                          row.status
+                        )}`}
+                      >
+                        {row.status}
+                      </span>
+                    )}
                   </td>
 
                   {/* 6. Priority */}
@@ -915,8 +1374,8 @@ export const PortalCrmLeads = ({
 
                   {/* 9. Follow Up */}
                   <td className="py-3.5 px-3 whitespace-nowrap">
-                    {row.followUpDate === "-" ? (
-                      <span className="text-slate-400 text-[11px]">-</span>
+                    {row.followUpDate === "-" || row.followUpDate === "—" ? (
+                      <span className="text-slate-400 text-[11px]">—</span>
                     ) : (
                       <div className={`text-[11px] leading-tight ${row.followUpColor}`}>
                         <span className="block">{row.followUpDate}</span>
@@ -928,25 +1387,31 @@ export const PortalCrmLeads = ({
                   {/* 10. Actions (Phone, WhatsApp, More...) */}
                   <td className="py-3.5 px-3 whitespace-nowrap text-center">
                     <div className="inline-flex items-center gap-1.5 relative">
-                      <a
-                        href={`tel:${row.phone}`}
-                        className="w-7 h-7 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1865F2] flex items-center justify-center transition-colors"
-                        title="Call"
-                      >
-                        <Phone size={13} />
-                      </a>
+                      {row.phone.replace(/[^0-9]/g, "") ? (
+                        <>
+                          <a
+                            href={`tel:${row.phone.replace(/[^\d+]/g, "")}`}
+                            className="w-7 h-7 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1865F2] flex items-center justify-center transition-colors"
+                            title="Call"
+                          >
+                            <Phone size={13} />
+                          </a>
 
-                      <a
-                        href={`https://wa.me/${row.phone.replace(/[^0-9]/g, "")}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-7 h-7 rounded-lg bg-[#E6F8F0] hover:bg-emerald-100 text-[#10B981] flex items-center justify-center transition-colors"
-                        title="WhatsApp"
-                      >
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.19 8.19 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24M8.53 7.33c-.16 0-.36.03-.54.27-.18.24-.7.69-.7 1.67 0 .98.72 1.93.82 2.07.1.13 1.39 2.19 3.42 3.03 1.7.7 2.05.56 2.42.53.37-.04 1.2-.49 1.37-.97.17-.47.17-.88.12-.97-.05-.08-.19-.13-.4-.24s-1.2-.59-1.39-.66-.32-.1-.46.1-.53.66-.65.8-.24.15-.45.05c-.21-.1-.89-.33-1.69-1.05-.62-.56-1.04-1.25-1.16-1.46-.12-.21-.01-.32.09-.43.1-.1.21-.24.32-.36.1-.12.14-.2.21-.34.07-.13.04-.25-.02-.35-.06-.1-.53-1.28-.73-1.75-.19-.46-.39-.4-.53-.4z" />
-                        </svg>
-                      </a>
+                          <a
+                            href={`https://wa.me/${row.phone.replace(/[^0-9]/g, "")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-7 h-7 rounded-lg bg-[#E6F8F0] hover:bg-emerald-100 text-[#10B981] flex items-center justify-center transition-colors"
+                            title="WhatsApp"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                              <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.19 8.19 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24M8.53 7.33c-.16 0-.36.03-.54.27-.18.24-.7.69-.7 1.67 0 .98.72 1.93.82 2.07.1.13 1.39 2.19 3.42 3.03 1.7.7 2.05.56 2.42.53.37-.04 1.2-.49 1.37-.97.17-.47.17-.88.12-.97-.05-.08-.19-.13-.4-.24s-1.2-.59-1.39-.66-.32-.1-.46.1-.53.66-.65.8-.24.15-.45.05c-.21-.1-.89-.33-1.69-1.05-.62-.56-1.04-1.25-1.16-1.46-.12-.21-.01-.32.09-.43.1-.1.21-.24.32-.36.1-.12.14-.2.21-.34.07-.13.04-.25-.02-.35-.06-.1-.53-1.28-.73-1.75-.19-.46-.39-.4-.53-.4z" />
+                            </svg>
+                          </a>
+                        </>
+                      ) : (
+                        <span className="text-[10px] text-slate-400 px-2">No phone</span>
+                      )}
 
                       <div className="relative">
                         <button
@@ -984,7 +1449,7 @@ export const PortalCrmLeads = ({
                               onClick={() => {
                                 setContextMenuLeadId(null);
                                 setActiveLead(row);
-                                setSiteVisitModalOpen(true);
+                                setFollowUpModalOpen(true)
                               }}
                               className={`w-full px-3.5 py-2 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer ${
                                 can("lead.update") ? "" : "hidden"
@@ -1026,51 +1491,27 @@ export const PortalCrmLeads = ({
                               <span>Change Priority</span>
                             </button>
 
-                            {/* 5. Set Status */}
+                            {/* 5. Add Note */}
                             <button
                               type="button"
                               onClick={() => {
                                 setContextMenuLeadId(null);
-                                const nextStatus =
-                                  row.status === "New"
-                                    ? "Contacted"
-                                    : row.status === "Contacted"
-                                    ? "Site Visit"
-                                    : "Converted";
-                                handleUpdateStatus(row.id, nextStatus);
-                              }}
-                              className={`w-full px-3.5 py-2 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer ${
-                                can("lead.update") ? "" : "hidden"
-                              }`}
-                            >
-                              <Zap size={14} className="text-slate-500" />
-                              <span>Set Status</span>
-                            </button>
-
-                            {/* 6. Edit Lead */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setContextMenuLeadId(null);
-                                toast.success(`Editing lead: ${row.name}`);
+                                setActiveLead(row);
+                                setNoteModalOpen(true);
                               }}
                               className={`w-full px-3.5 py-2 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer ${
                                 can("lead.update") ? "" : "hidden"
                               }`}
                             >
                               <Edit3 size={14} className="text-slate-500" />
-                              <span>Edit Lead</span>
+                              <span>Add Note</span>
                             </button>
 
                             {/* 7. Delete */}
                             <Can action="lead.delete">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setContextMenuLeadId(null);
-                                  setLeads((prev) => prev.filter((l) => l.id !== row.id));
-                                  toast.success("Lead removed");
-                                }}
+                                onClick={() => void handleDeleteLead(row.id)}
                                 className="w-full px-3.5 py-2 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer"
                               >
                                 <Trash2 size={14} className="text-slate-500" />
@@ -1116,6 +1557,18 @@ export const PortalCrmLeads = ({
         onClose={() => setSiteVisitModalOpen(false)}
         onSave={handleSaveSiteVisit}
       />
+      <ScheduleFollowUpModal
+        isOpen={followUpModalOpen}
+        onClose={() => setFollowUpModalOpen(false)}
+        leadName={activeLead?.name}
+        onSave={handleSaveFollowUp}
+      />
+
+      <ImportLeadsModal
+        isOpen={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onImport={handleImportLeads}
+      />
 
       <BulkAssignLeadsModal
         isOpen={bulkAssignModalOpen}
@@ -1127,6 +1580,7 @@ export const PortalCrmLeads = ({
             return;
           }
           const assigneeLabel = payload?.selectedMembers?.[0] || "Team Member";
+          const assigneeMemberId = payload?.selectedMemberIds?.[0];
           const targetIds =
             selectedLeads.length > 0
               ? selectedLeads
@@ -1140,7 +1594,9 @@ export const PortalCrmLeads = ({
           try {
             await Promise.all(
               targetIds.map((id) =>
-                crmApi.updateEnquiryComment(id, `Assigned to: ${assigneeLabel}`)
+                assigneeMemberId
+                  ? crmApi.assignLead(id, assigneeMemberId)
+                  : crmApi.updateEnquiryComment(id, `Assigned to: ${assigneeLabel}`)
               )
             );
             setLeads((prev) =>
@@ -1148,7 +1604,9 @@ export const PortalCrmLeads = ({
                 targetIds.includes(l.id) ? { ...l, assignedTo: assigneeLabel } : l
               )
             );
+            setSelectedLeads([]);
             setBulkAssignModalOpen(false);
+            await invalidateCrmCaches();
             toast.success(`Assigned ${targetIds.length} lead(s) to ${assigneeLabel}!`);
           } catch {
             toast.error("Could not assign selected leads.");

@@ -1,8 +1,15 @@
 "use client";
 
-import Image from "next/image";
-import { MapPin, Search, X } from "lucide-react";
-import { CITY_OPTIONS, CITY_TO_STATE, POPULAR_LOCATIONS } from "../constants";
+import { useState } from "react";
+import { Loader2, MapPin, Search, X } from "lucide-react";
+import toast from "react-hot-toast";
+import {
+  CITY_COORDINATES,
+  CITY_OPTIONS,
+  CITY_TO_STATE,
+  POPULAR_LOCATIONS,
+} from "../constants";
+import { PropertyLocationMap } from "../PropertyLocationMap";
 import type { PostPropertyFormState } from "../types";
 
 interface LocationStepProps {
@@ -12,6 +19,17 @@ interface LocationStepProps {
 
 export function LocationStep({ form, onChange }: LocationStepProps) {
   const isListedCity = CITY_OPTIONS.includes(form.selectedCity);
+  const [isSearchingMap, setIsSearchingMap] = useState(false);
+
+  const cityCoords = CITY_COORDINATES[form.selectedCity] ?? { lat: 28.4744, lng: 77.504 };
+  const latitude =
+    typeof form.latitude === "number" && Number.isFinite(form.latitude)
+      ? form.latitude
+      : cityCoords.lat;
+  const longitude =
+    typeof form.longitude === "number" && Number.isFinite(form.longitude)
+      ? form.longitude
+      : cityCoords.lng;
 
   const handleCitySelect = (cityValue: string) => {
     if (cityValue === "__custom__") {
@@ -23,6 +41,11 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
     if (mappedState) {
       onChange("selectedState", mappedState);
     }
+    const coords = CITY_COORDINATES[cityValue];
+    if (coords) {
+      onChange("latitude", coords.lat);
+      onChange("longitude", coords.lng);
+    }
   };
 
   const handlePopularLocationClick = (loc: (typeof POPULAR_LOCATIONS)[number]) => {
@@ -30,6 +53,37 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
     onChange("selectedLocality", loc.label);
     onChange("selectedCity", loc.city);
     onChange("selectedState", loc.state);
+    onChange("latitude", loc.lat);
+    onChange("longitude", loc.lng);
+  };
+
+  const handleLocateSearch = async () => {
+    const query = form.locationSearch.trim() || [form.selectedLocality, form.selectedCity, form.selectedState].filter(Boolean).join(", ");
+    if (!query) return;
+
+    setIsSearchingMap(true);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(query)}`
+      );
+      const data = (await res.json()) as Array<{
+        lat?: string;
+        lon?: string;
+        display_name?: string;
+      }>;
+      const first = data?.[0];
+      if (!first?.lat || !first?.lon) {
+        toast.error("Location not found on map. Click map directly to place pin.");
+        return;
+      }
+      onChange("latitude", Number(first.lat));
+      onChange("longitude", Number(first.lon));
+      toast.success("Pinned location on map!");
+    } catch {
+      toast.error("Could not search location right now.");
+    } finally {
+      setIsSearchingMap(false);
+    }
   };
 
   const mapSummaryLabel = [form.selectedLocality, form.selectedCity, form.selectedState]
@@ -42,18 +96,24 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
       <div>
         <h3 className="text-[17px] font-bold text-[#0B132B]">2. Location</h3>
         <p className="text-xs text-slate-500 mt-0.5">
-          Where is your property located? Add accurate location details so buyers can find it easily.
+          Where is your property located? Search, drag, or click the map pin to set the exact coordinates.
         </p>
       </div>
 
       {/* Location Search Box */}
-      <div className="relative flex items-center border border-slate-200 rounded-xl px-4 py-2.5 bg-white shadow-2xs focus-within:border-[#1865F2]">
-        <Search size={16} className="text-slate-400 mr-2 shrink-0" />
+      <div className="relative flex items-center border border-slate-200 rounded-xl pl-4 pr-2 py-2 bg-white shadow-2xs focus-within:border-[#1865F2] gap-2">
+        <Search size={16} className="text-slate-400 shrink-0" />
         <input
           type="text"
           value={form.locationSearch}
           onChange={(e) => onChange("locationSearch", e.target.value)}
-          placeholder="Search locality, landmark, or sector"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void handleLocateSearch();
+            }
+          }}
+          placeholder="Search locality, landmark, or sector (press Enter to pin on map)"
           className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
         />
         {form.locationSearch && (
@@ -65,6 +125,15 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
             <X size={15} />
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => void handleLocateSearch()}
+          disabled={isSearchingMap}
+          className="px-3 py-1.5 rounded-lg bg-[#EAF2FF] hover:bg-blue-100 text-[#1865F2] text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+        >
+          {isSearchingMap ? <Loader2 size={12} className="animate-spin" /> : <MapPin size={12} />}
+          <span>Pin</span>
+        </button>
       </div>
 
       {/* Popular Locations */}
@@ -93,46 +162,20 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
         })}
       </div>
 
-      {/* Map Preview & Location Form */}
+      {/* Interactive MapLibre Map Preview & Location Form */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
-        <div className="lg:col-span-7 relative h-[300px] sm:h-[340px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
-          <Image
-            src={form.mapMode === "satellite" ? "/banner/price_trends.png" : "/temp_check_img2.jpg"}
-            alt="Property Location Preview"
-            fill
-            sizes="(max-width: 1024px) 100vw, 60vw"
-            className="object-cover"
+        <div className="lg:col-span-7 relative h-[320px] sm:h-[360px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+          <PropertyLocationMap
+            latitude={latitude}
+            longitude={longitude}
+            mapMode={form.mapMode}
+            label={mapSummaryLabel}
+            onChangeCoordinates={(lat, lng) => {
+              onChange("latitude", lat);
+              onChange("longitude", lng);
+            }}
+            onChangeMapMode={(mode) => onChange("mapMode", mode)}
           />
-
-          <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
-            <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-[10px] font-bold text-slate-800 shadow-md whitespace-nowrap">
-              {mapSummaryLabel || "Enter city & locality to preview pin"}
-            </div>
-            <div className="w-8 h-8 rounded-full bg-[#1865F2] text-white flex items-center justify-center border-2 border-white shadow-lg mt-1">
-              <MapPin size={16} />
-            </div>
-          </div>
-
-          <div className="absolute bottom-3 right-3 flex items-center rounded-xl bg-white/95 border border-slate-200 p-0.5 shadow-md text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => onChange("mapMode", "map")}
-              className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                form.mapMode === "map" ? "bg-[#1865F2] text-white" : "text-slate-600"
-              }`}
-            >
-              Map View
-            </button>
-            <button
-              type="button"
-              onClick={() => onChange("mapMode", "satellite")}
-              className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                form.mapMode === "satellite" ? "bg-[#1865F2] text-white" : "text-slate-600"
-              }`}
-            >
-              Satellite View
-            </button>
-          </div>
         </div>
 
         <div className="lg:col-span-5 space-y-3.5">

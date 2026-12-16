@@ -44,8 +44,12 @@ export default function PortalAudience() {
 
     for (const item of enquiries) {
       if (item.status === "NEW") statusCounts.new += 1;
-      if (item.status === "SITE_VISIT") statusCounts.siteVisit += 1;
-      if (item.status === "WON" || item.status === "CONVERTED") statusCounts.converted += 1;
+      if (["SITE_VISIT", "CONFIRMED", "RESCHEDULED"].includes(item.status)) {
+        statusCounts.siteVisit += 1;
+      }
+      if (["WON", "COMPLETED", "CONVERTED"].includes(item.status)) {
+        statusCounts.converted += 1;
+      }
       if (item.phone) statusCounts.withPhone += 1;
 
       const city = item.property?.city?.trim() || "Unspecified";

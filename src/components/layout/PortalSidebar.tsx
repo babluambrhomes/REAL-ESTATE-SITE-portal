@@ -11,6 +11,11 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { NAV_PERMISSIONS } from "@/lib/auth/access-control";
 import { logoutPortalSession } from "@/lib/features/auth/authMutations";
 import { usePermissions } from "@/lib/auth/usePermissions";
+import {
+  DEFAULT_AVATAR_URL,
+  isUnoptimizedAccountImage,
+  resolveSafeAccountImage,
+} from "@/components/account/helpers";
 
 // =====================================================
 // TYPES
@@ -726,17 +731,25 @@ export const PortalSidebar = ({
             title={userName}
           >
             <div className="relative w-9 h-9 rounded-full overflow-hidden border-2 border-white/80 shrink-0 bg-white/20 shadow-xs">
-              <Image
-                src="/broker/jitender_singh_figma.jpg"
-                alt={userName}
-                fill
-                sizes="36px"
-                className="object-cover"
-                onError={(e) => {
-                  e.currentTarget.src =
-                    "/customers/customer_man_laptop.jpg";
-                }}
-              />
+              {(() => {
+                const avatarSrc = resolveSafeAccountImage(
+                  user?.person?.avatarUrl,
+                  DEFAULT_AVATAR_URL
+                );
+                return (
+                  <Image
+                    src={avatarSrc}
+                    alt={userName}
+                    fill
+                    unoptimized={isUnoptimizedAccountImage(avatarSrc)}
+                    sizes="36px"
+                    className="object-cover"
+                    onError={(e) => {
+                      e.currentTarget.src = "/customers/customer_man_laptop.jpg";
+                    }}
+                  />
+                );
+              })()}
             </div>
 
             {!collapsed && (

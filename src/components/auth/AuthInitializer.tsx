@@ -8,7 +8,7 @@ import {
   markWorkspacesHydrated,
   resetWorkspace,
 } from "@/store/slice/workspaceSlice";
-import { userApi } from "@/lib/features/user/userApi";
+import { extractUserFromProfileResponse, userApi } from "@/lib/features/user/userApi";
 import { authApi } from "@/lib/features/auth/authApi";
 
 export const AuthInitializer = () => {
@@ -24,9 +24,8 @@ export const AuthInitializer = () => {
     userApi
       .getProfile()
       .then((res) => {
-        const nested = res?.data as unknown as { user?: Parameters<typeof updateUser>[0] };
-        const profile = nested?.user ?? res?.data;
-        if (isMounted && profile && typeof profile === "object") {
+        const profile = extractUserFromProfileResponse(res);
+        if (isMounted && profile) {
           dispatch(updateUser(profile));
         }
       })

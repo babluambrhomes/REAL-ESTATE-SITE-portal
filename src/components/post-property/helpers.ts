@@ -221,6 +221,12 @@ export function buildCreatePropertyPayload(form: PostPropertyFormState): CreateP
     state: form.selectedState.trim(),
     pincode: form.pinCode.replace(/\D/g, ""),
     addressLine: addressParts.join(", "),
+    ...(typeof form.latitude === "number" && Number.isFinite(form.latitude)
+      ? { latitude: Number(form.latitude.toFixed(6)) }
+      : {}),
+    ...(typeof form.longitude === "number" && Number.isFinite(form.longitude)
+      ? { longitude: Number(form.longitude.toFixed(6)) }
+      : {}),
     variants: [
       {
         variantName: `${titlePrefix}${form.selectedSubtype}`.trim(),
@@ -403,6 +409,16 @@ export function mapApiPropertyToFormState(
     societyName: prop.addressLine || prop.title || current.societyName,
     selectedLocality: prop.addressLine || current.selectedLocality,
     fullAddress: prop.addressLine || current.fullAddress,
+    latitude:
+      prop.latitude !== null && prop.latitude !== undefined && !Number.isNaN(Number(prop.latitude))
+        ? Number(prop.latitude)
+        : current.latitude,
+    longitude:
+      prop.longitude !== null &&
+      prop.longitude !== undefined &&
+      !Number.isNaN(Number(prop.longitude))
+        ? Number(prop.longitude)
+        : current.longitude,
     aboutDescription: prop.description || current.aboutDescription,
     bhk: primaryVariant?.bedrooms ? `${primaryVariant.bedrooms} BHK` : current.bhk,
     builtUpArea: area,

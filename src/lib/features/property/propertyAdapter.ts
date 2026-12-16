@@ -17,9 +17,18 @@ export function isPropertyLive(
   return status === "AVAILABLE" || status === "ACTIVE";
 }
 
+export function isUnoptimizedPropertyImage(src: string): boolean {
+  return (
+    src.startsWith("http://") ||
+    src.startsWith("https://") ||
+    src.startsWith("blob:") ||
+    src.startsWith("data:")
+  );
+}
+
 export function resolvePropertyImageUrl(
   value: unknown,
-  fallback: string = "/images/properties/tower-popular-figma.jpg"
+  fallback: string = "/images/properties/property-4-clean.png"
 ): string {
   if (typeof value !== "string") return fallback;
   const trimmed = value.trim();

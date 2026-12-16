@@ -1,5 +1,5 @@
 import type { SellerProfile } from "@/lib/features/seller/sellerApi";
-import type { User } from "@/types";
+import type { DashboardData, User } from "@/types";
 import {
   ACCOUNT_DRAFT_STORAGE_KEY,
   ACCOUNT_PREFS_STORAGE_KEY,
@@ -47,6 +47,10 @@ export function resolveSafeAccountImage(
       return fallback;
     }
   }
+  const firstSegment = trimmed.split("/")[0] || "";
+  if (firstSegment.includes(".")) {
+    return `https://${trimmed}`;
+  }
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "";
   if (apiUrl) {
     try {
@@ -74,11 +78,27 @@ export function isAccountTabId(value?: string | null): value is AccountTabId {
   return Boolean(value && VALID_TABS.includes(value as AccountTabId));
 }
 
+function stripDeadBlobUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  return trimmed.startsWith("blob:") ? "" : trimmed;
+}
+
 export function loadStoredAccountDraft(): Partial<AccountProfileForm> {
   if (typeof window === "undefined") return {};
   try {
     const raw = window.localStorage.getItem(ACCOUNT_DRAFT_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Partial<AccountProfileForm>) : {};
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<AccountProfileForm>;
+    const cleanLogo = stripDeadBlobUrl(parsed.logoUrl);
+    const cleanAvatar = stripDeadBlobUrl(parsed.avatarUrl);
+    const cleanCover = stripDeadBlobUrl(parsed.coverPhoto);
+    return {
+      ...parsed,
+      logoUrl: cleanLogo,
+      avatarUrl: cleanAvatar || DEFAULT_AVATAR_URL,
+      coverPhoto: cleanCover || DEFAULT_COVER_URL,
+    };
   } catch {
     return {};
   }
@@ -87,14 +107,18 @@ export function loadStoredAccountDraft(): Partial<AccountProfileForm> {
 export function saveStoredAccountDraft(form: AccountProfileForm): void {
   if (typeof window === "undefined") return;
   try {
+    const cleanLogo = stripDeadBlobUrl(form.logoUrl);
+    const cleanAvatar = stripDeadBlobUrl(form.avatarUrl);
+    const cleanCover = stripDeadBlobUrl(form.coverPhoto);
     const sanitized: AccountProfileForm = {
       ...form,
-      avatarUrl: form.avatarUrl.startsWith("blob:")
-        ? DEFAULT_AVATAR_URL
-        : resolveSafeAccountImage(form.avatarUrl, DEFAULT_AVATAR_URL),
-      coverPhoto: form.coverPhoto.startsWith("blob:")
-        ? DEFAULT_COVER_URL
-        : resolveSafeAccountImage(form.coverPhoto, DEFAULT_COVER_URL),
+      logoUrl: cleanLogo ? resolveSafeAccountImage(cleanLogo, "") : "",
+      avatarUrl: cleanAvatar
+        ? resolveSafeAccountImage(cleanAvatar, DEFAULT_AVATAR_URL)
+        : DEFAULT_AVATAR_URL,
+      coverPhoto: cleanCover
+        ? resolveSafeAccountImage(cleanCover, DEFAULT_COVER_URL)
+        : DEFAULT_COVER_URL,
     };
     window.localStorage.setItem(ACCOUNT_DRAFT_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
@@ -145,53 +169,131 @@ export function saveAccountPreferences(
   }
 }
 
+function normalizeDateInput(value?: string | null): string {
+  if (!value || typeof value !== "string") return "";
+  const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : "";
+}
+
 export function buildInitialAccountForm(
   user: User | null | undefined,
   seller?: SellerProfile | null
 ): AccountProfileForm {
   const stored = loadStoredAccountDraft();
   const userName = [user?.person?.firstName, user?.person?.lastName].filter(Boolean).join(" ");
+  const person = user?.person;
+  const serverAddress = person?.addressLine || seller?.addressLine || "";
+  const serverCity = person?.city || seller?.city || "";
+  const serverState = person?.state || seller?.state || "";
+  const serverPincode = person?.pincode || seller?.pincode || "";
+  const serverAbout = seller?.about || person?.bio || "";
 
   return {
-    fullName: stored.fullName || seller?.name || userName || "",
-    mobileNumber: stored.mobileNumber || seller?.contactPhone || user?.phone || "",
-    emailAddress: stored.emailAddress || seller?.contactEmail || user?.email || "",
+    fullName: seller?.name || userName || stored.fullName || "",
+    mobileNumber: seller?.contactPhone || user?.phone || stored.mobileNumber || "",
+    emailAddress: seller?.contactEmail || user?.email || stored.emailAddress || "",
     altContact: stored.altContact || "",
-    addressLine1: stored.addressLine1 || "",
+    gender: person?.gender || stored.gender || "",
+    dateOfBirth: normalizeDateInput(person?.dateOfBirth) || normalizeDateInput(stored.dateOfBirth),
+    addressLine1: serverAddress || stored.addressLine1 || "",
     addressLine2: stored.addressLine2 || "",
-    city: stored.city || user?.person?.city || "",
-    stateName: stored.stateName || "",
-    pincode: stored.pincode || "",
+    city: serverCity || stored.city || "",
+    stateName: serverState || stored.stateName || "",
+    pincode: serverPincode || stored.pincode || "",
     avatarUrl: resolveSafeAccountImage(
-      user?.person?.avatarUrl || stored.avatarUrl,
+      stripDeadBlobUrl(person?.avatarUrl) || stripDeadBlobUrl(stored.avatarUrl),
       DEFAULT_AVATAR_URL
     ),
+    publicSlug: seller?.slug || stored.publicSlug || "",
+    logoUrl: stripDeadBlobUrl(seller?.logoUrl)
+      ? resolveSafeAccountImage(stripDeadBlobUrl(seller?.logoUrl), "")
+      : stripDeadBlobUrl(stored.logoUrl)
+        ? resolveSafeAccountImage(stripDeadBlobUrl(stored.logoUrl), "")
+        : "",
 
-    agencyName: stored.agencyName || seller?.organization?.name || "",
+    agencyName: seller?.organization?.name || stored.agencyName || "",
+    headline: seller?.headline || stored.headline || "",
     professionalType: stored.professionalType || "Independent Agent",
-    yearsExperience: stored.yearsExperience || "",
-    reraNumber: stored.reraNumber || seller?.reraNumber || "",
-    primaryLocation: stored.primaryLocation || user?.person?.city || "",
+    yearsExperience:
+      seller?.experienceYears !== undefined && seller?.experienceYears !== null
+        ? String(seller.experienceYears)
+        : stored.yearsExperience || "",
+    reraNumber: seller?.reraNumber || stored.reraNumber || "",
+    primaryLocation: seller?.city || person?.city || stored.primaryLocation || "",
     otherLocations: stored.otherLocations ?? [],
-    officeAddressLine1: stored.officeAddressLine1 || "",
+    officeAddressLine1: seller?.addressLine || person?.addressLine || stored.officeAddressLine1 || "",
     officeAddressLine2: stored.officeAddressLine2 || "",
-    officeCity: stored.officeCity || user?.person?.city || "",
-    officeState: stored.officeState || "Uttar Pradesh",
-    officePincode: stored.officePincode || "",
-    aboutBusiness: stored.aboutBusiness || user?.person?.bio || "",
+    officeCity: seller?.city || person?.city || stored.officeCity || "",
+    officeState: seller?.state || person?.state || stored.officeState || "Uttar Pradesh",
+    officePincode: seller?.pincode || person?.pincode || stored.officePincode || "",
+    aboutBusiness: serverAbout || stored.aboutBusiness || "",
+    happyClientsCount:
+      seller?.happyClientsCount !== undefined && seller?.happyClientsCount !== null
+        ? String(seller.happyClientsCount)
+        : stored.happyClientsCount || "",
+    responseTimeMinutes:
+      seller?.responseTimeMinutes !== undefined && seller?.responseTimeMinutes !== null
+        ? String(seller.responseTimeMinutes)
+        : stored.responseTimeMinutes || "",
 
     coverPhoto: resolveSafeAccountImage(
-      seller?.coverUrl || stored.coverPhoto,
+      stripDeadBlobUrl(seller?.coverUrl) || stripDeadBlobUrl(stored.coverPhoto),
       DEFAULT_COVER_URL
     ),
-    aboutPublicBusiness: stored.aboutPublicBusiness || user?.person?.bio || "",
-    specializations: stored.specializations ?? ["Residential Sales", "Ready to Move"],
-    languages: stored.languages ?? ["English", "Hindi"],
+    aboutPublicBusiness: serverAbout || stored.aboutPublicBusiness || "",
+    specializations:
+      seller?.specializations && seller.specializations.length > 0
+        ? seller.specializations
+        : stored.specializations ?? [],
+    languages:
+      seller?.languages && seller.languages.length > 0
+        ? seller.languages
+        : stored.languages ?? ["English", "Hindi"],
+    showContactToBuyers: seller?.showContactToBuyers ?? stored.showContactToBuyers ?? true,
+    isAvailable: seller?.isAvailable ?? stored.isAvailable ?? true,
     linkedinUrl: stored.linkedinUrl || "",
     youtubeUrl: stored.youtubeUrl || "",
     instagramUrl: stored.instagramUrl || "",
     facebookUrl: stored.facebookUrl || "",
   };
+}
+
+export function getIncompleteAccountTab(
+  dashboardSummary?: DashboardData | null,
+  user?: User | null
+): AccountTabId {
+  const missing = dashboardSummary?.profile?.missing ?? [];
+  const joined = missing.join(" ").toLowerCase();
+
+  if (
+    !user?.person?.firstName?.trim() ||
+    !user?.person?.city?.trim() ||
+    /\b(first|last)?name\b|gender|birth|dob|avatar|photo|personal|pincode/.test(joined) ||
+    (/\b(address|city|state)\b/.test(joined) && !joined.includes("office"))
+  ) {
+    return "personal-info";
+  }
+
+  if (/headline|experience|office|agency|business|rera|response|client/.test(joined)) {
+    return "business-info";
+  }
+
+  if (/about|bio|specialization|language|slug|logo|cover|public/.test(joined)) {
+    return "public-profile";
+  }
+
+  if (
+    (dashboardSummary?.kyc?.status && dashboardSummary.kyc.status !== "VERIFIED") ||
+    (dashboardSummary?.account?.verificationStatus &&
+      dashboardSummary.account.verificationStatus !== "VERIFIED") ||
+    !user?.emailVerified ||
+    !user?.phoneVerified ||
+    /kyc|verify|email|phone|document/.test(joined)
+  ) {
+    return "verification";
+  }
+
+  return (dashboardSummary?.profile?.percentage ?? 0) >= 100 ? "my-profile" : "personal-info";
 }
 
 export function computeProfileCompletionPercent(form: AccountProfileForm): number {
@@ -201,9 +303,11 @@ export function computeProfileCompletionPercent(form: AccountProfileForm): numbe
     form.emailAddress.trim(),
     form.city.trim(),
     form.pincode.trim(),
-    form.agencyName.trim(),
-    form.primaryLocation.trim(),
-    form.aboutBusiness.trim(),
+    form.headline.trim() || form.agencyName.trim(),
+    form.yearsExperience.trim(),
+    (form.aboutPublicBusiness || form.aboutBusiness).trim(),
+    form.specializations.length > 0 ? "1" : "",
+    form.publicSlug?.trim() || "",
   ];
   const filled = checkpoints.filter(Boolean).length;
   return Math.round((filled / checkpoints.length) * 100);

@@ -249,7 +249,8 @@ export const LeadsPriorityModal = ({
   onSave,
   onSelectPriority,
 }: LeadsPriorityModalProps) => {
-  const [priority, setPriority] = useState<string>(currentPriority || lead.priority || "Hot");
+  const [manualPriority, setManualPriority] = useState<string | null>(null);
+  const priority = manualPriority ?? currentPriority ?? lead.priority ?? "Hot";
 
   if (!isOpen) return null;
 
@@ -328,7 +329,7 @@ export const LeadsPriorityModal = ({
               return (
                 <div
                   key={opt.id}
-                  onClick={() => setPriority(opt.id)}
+                  onClick={() => setManualPriority(opt.id)}
                   className={`p-3 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-3 ${
                     isSelected
                       ? `${opt.color} ring-1 ring-[#1865F2]/20`
@@ -363,7 +364,10 @@ export const LeadsPriorityModal = ({
         <div className="flex items-center justify-end gap-3 pt-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              setManualPriority(null);
+              onClose();
+            }}
             className="px-5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
           >
             Cancel
@@ -373,6 +377,7 @@ export const LeadsPriorityModal = ({
             onClick={() => {
               onSave?.(priority);
               onSelectPriority?.(priority);
+              setManualPriority(null);
               onClose();
             }}
             className="px-6 py-2 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer"
@@ -499,16 +504,39 @@ export const AddNoteModal = ({ isOpen, onClose, onSave }: AddNoteModalProps) => 
 /* =========================================================================
    4. SCHEDULE SITE VISIT MODAL (Figma 1:1)
    ========================================================================= */
+export interface SiteVisitModalPayload {
+  date?: string;
+  visitDate?: string;
+  timeSlot?: string;
+  startTime?: string;
+  endTime?: string;
+  visitType?: string;
+  duration?: string;
+  meetingPoint?: string;
+}
+
 interface ScheduleSiteVisitModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave?: (data: {
-    date?: string;
-    timeSlot?: string;
-    visitType?: string;
-    duration?: string;
-    meetingPoint?: string;
-  }) => void;
+  onSave?: (data: SiteVisitModalPayload) => Promise<void> | void;
+}
+
+function parseSlotTo24h(slot: string): { startTime: string; endTime?: string } {
+  const to24h = (part: string): string => {
+    const match = part.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (!match) return "14:00";
+    let hour = parseInt(match[1], 10);
+    const minute = match[2];
+    const meridiem = match[3]?.toUpperCase();
+    if (meridiem === "PM" && hour < 12) hour += 12;
+    if (meridiem === "AM" && hour === 12) hour = 0;
+    return `${String(hour).padStart(2, "0")}:${minute}`;
+  };
+  const [startRaw, endRaw] = slot.split("-").map((s) => s.trim());
+  return {
+    startTime: startRaw ? to24h(startRaw) : "14:00",
+    ...(endRaw ? { endTime: to24h(endRaw) } : {}),
+  };
 }
 
 export const ScheduleSiteVisitModal = ({
@@ -516,7 +544,8 @@ export const ScheduleSiteVisitModal = ({
   onClose,
   onSave,
 }: ScheduleSiteVisitModalProps) => {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const today = new Date().toISOString().slice(0, 10);
+  const [date, setDate] = useState(today);
   const [timeSlot, setTimeSlot] = useState("2:00 PM - 3:00 PM");
   const [visitType, setVisitType] = useState("Site visit");
   const [duration, setDuration] = useState("30 Minutes");
@@ -524,6 +553,7 @@ export const ScheduleSiteVisitModal = ({
   const [notifyWhatsapp, setNotifyWhatsapp] = useState(true);
   const [notifySms, setNotifySms] = useState(true);
   const [notifyEmail, setNotifyEmail] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
@@ -554,16 +584,14 @@ export const ScheduleSiteVisitModal = ({
                 Date <span className="text-rose-500">*</span>
               </label>
               <div className="relative flex items-center">
-                <Calendar size={14} className="absolute left-3 text-slate-400" />
-                <select
+                <Calendar size={14} className="absolute left-3 text-slate-400 pointer-events-none" />
+                <input
+                  type="date"
+                  min={today}
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white"
-                >
-                  <option>22 Jun 2026</option>
-                  <option>23 Jun 2026</option>
-                  <option>24 Jun 2026</option>
-                </select>
+                  className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:border-[#1865F2]"
+                />
               </div>
             </div>
 
@@ -572,15 +600,18 @@ export const ScheduleSiteVisitModal = ({
                 Time slot <span className="text-rose-500">*</span>
               </label>
               <div className="relative flex items-center">
-                <Clock size={14} className="absolute left-3 text-slate-400" />
+                <Clock size={14} className="absolute left-3 text-slate-400 pointer-events-none" />
                 <select
                   value={timeSlot}
                   onChange={(e) => setTimeSlot(e.target.value)}
                   className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white"
                 >
+                  <option>10:00 AM - 11:00 AM</option>
+                  <option>11:00 AM - 12:00 PM</option>
                   <option>2:00 PM - 3:00 PM</option>
                   <option>3:00 PM - 4:00 PM</option>
                   <option>4:00 PM - 5:00 PM</option>
+                  <option>5:00 PM - 6:00 PM</option>
                 </select>
               </div>
             </div>
@@ -691,19 +722,29 @@ export const ScheduleSiteVisitModal = ({
           </button>
           <button
             type="button"
-            onClick={() => {
-              onSave?.({
-                date,
-                timeSlot,
-                visitType,
-                duration,
-                meetingPoint,
-              });
-              onClose();
+            disabled={submitting}
+            onClick={async () => {
+              const { startTime, endTime } = parseSlotTo24h(timeSlot);
+              setSubmitting(true);
+              try {
+                await onSave?.({
+                  date,
+                  visitDate: date,
+                  timeSlot,
+                  startTime,
+                  endTime,
+                  visitType,
+                  duration,
+                  meetingPoint,
+                });
+                onClose();
+              } finally {
+                setSubmitting(false);
+              }
             }}
-            className="px-6 py-2 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer"
+            className="px-6 py-2 rounded-xl bg-[#1865F2] hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs shadow-sm transition-all cursor-pointer"
           >
-            Save
+            {submitting ? "Saving..." : "Save"}
           </button>
         </div>
       </div>
@@ -718,6 +759,7 @@ export interface BulkAssignPayload {
   leadsCount: number;
   assignmentType: "equal" | "custom";
   selectedMembers: string[];
+  selectedMemberIds: string[];
   note: string;
 }
 
@@ -747,13 +789,14 @@ export const BulkAssignLeadsModal = ({
   const [notifyWhatsapp, setNotifyWhatsapp] = useState(true);
   const [notifyEmail, setNotifyEmail] = useState(false);
 
-  const { data: orgMembers = [] } = useQuery<Array<{ name: string; avatar: string }>>({
+  const { data: orgMembers = [] } = useQuery<Array<{ id?: string; name: string; avatar: string }>>({
     queryKey: ["modal-org-members", organizationId],
     enabled: isOpen && Boolean(organizationId),
     queryFn: async () => {
       const res = await apiClient.get<{
         data?: Array<{
-          user?: { fullName?: string; name?: string; email?: string };
+          id?: string;
+          user?: { fullName?: string; name?: string; email?: string; person?: { firstName?: string; lastName?: string } };
           fullName?: string;
           email?: string;
         }>;
@@ -761,8 +804,13 @@ export const BulkAssignLeadsModal = ({
       const list = Array.isArray(res?.data?.data) ? res.data.data : [];
       return list
         .map((m) => {
-          const name = m.user?.fullName || m.user?.name || m.fullName || m.user?.email || m.email || "";
+          const personName = [m.user?.person?.firstName, m.user?.person?.lastName]
+            .filter(Boolean)
+            .join(" ");
+          const name =
+            personName || m.user?.fullName || m.user?.name || m.fullName || m.user?.email || m.email || "";
           return {
+            id: m.id,
             name: name.trim(),
             avatar: (name.trim()[0] || "M").toUpperCase(),
           };
@@ -773,7 +821,7 @@ export const BulkAssignLeadsModal = ({
 
   if (!isOpen) return null;
 
-  const availableMembers =
+  const availableMembers: Array<{ id?: string; name: string; avatar: string }> =
     orgMembers.length > 0
       ? orgMembers
       : [{ name: "Self (Account Owner)", avatar: "S" }];
@@ -1191,10 +1239,14 @@ export const BulkAssignLeadsModal = ({
           <button
             type="button"
             onClick={() => {
+              const selectedMemberIds = availableMembers
+                .filter((m) => selectedMembers.includes(m.name) && m.id)
+                .map((m) => m.id as string);
               onAssign?.({
                 leadsCount,
                 assignmentType,
                 selectedMembers,
+                selectedMemberIds,
                 note,
               });
               onClose();
@@ -1204,6 +1256,348 @@ export const BulkAssignLeadsModal = ({
             Assign {leadsCount} Leads
           </button>
         </div>
+      </div>
+    </div>
+  );
+};
+export interface FollowUpPayload {
+  type: "CALL" | "WHATSAPP" | "EMAIL" | "MEETING";
+  followUpTime: string;
+  message?: string;
+}
+
+export const ScheduleFollowUpModal = ({
+  isOpen,
+  onClose,
+  leadName,
+  onSave,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  leadName?: string;
+  onSave: (data: FollowUpPayload) => Promise<void> | void;
+}) => {
+  const [type, setType] = useState<FollowUpPayload["type"]>("CALL");
+  const [followUpTime, setFollowUpTime] = useState("");
+  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!followUpTime) return;
+    setSubmitting(true);
+    try {
+      await onSave({
+        type,
+        followUpTime: new Date(followUpTime).toISOString(),
+        message: message.trim() || undefined,
+      });
+      setFollowUpTime("");
+      setMessage("");
+      setType("CALL");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 font-jakarta">
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-200 space-y-5">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="text-base font-bold text-[#0B132B]">Schedule Follow-up</h3>
+            {leadName && (
+              <p className="text-xs text-slate-500 mt-0.5">Lead: {leadName}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 text-sm font-bold cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Channel Type */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              Follow-up Channel
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {(["CALL", "WHATSAPP", "EMAIL", "MEETING"] as const).map((channel) => (
+                <button
+                  key={channel}
+                  type="button"
+                  onClick={() => setType(channel)}
+                  className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+                    type === channel
+                      ? "bg-[#EAF2FF] border-[#1865F2] text-[#1865F2]"
+                      : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {channel}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Date & Time */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              Date &amp; Time <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={followUpTime}
+              onChange={(e) => setFollowUpTime(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2]"
+            />
+          </div>
+
+          {/* Message / Notes */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              Notes / Message
+            </label>
+            <textarea
+              rows={3}
+              placeholder="e.g. Call back regarding 3BHK pricing and floor plan..."
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              className="w-full p-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2]"
+            />
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || !followUpTime}
+              className="px-4 py-2 rounded-xl bg-[#1865F2] hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+            >
+              {submitting ? "Scheduling..." : "Save Follow-up"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export interface ImportedLeadInput {
+  name: string;
+  email: string;
+  phone: string;
+  message?: string;
+}
+
+function parseCsvLeads(text: string): ImportedLeadInput[] {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+
+  const splitRow = (line: string) =>
+    line
+      .split(",")
+      .map((cell) => cell.trim().replace(/^"|"$/g, ""));
+
+  const firstCells = splitRow(lines[0]).map((c) => c.toLowerCase());
+  const hasHeader =
+    firstCells.includes("name") ||
+    firstCells.includes("phone") ||
+    firstCells.includes("email");
+  const startIndex = hasHeader ? 1 : 0;
+
+  const idxName = hasHeader ? Math.max(0, firstCells.indexOf("name")) : 0;
+  const idxEmail = hasHeader ? firstCells.indexOf("email") : 1;
+  const idxPhone = hasHeader ? firstCells.indexOf("phone") : 2;
+  const idxMessage = hasHeader ? firstCells.indexOf("message") : 3;
+
+  const rows: ImportedLeadInput[] = [];
+  for (let i = startIndex; i < lines.length; i += 1) {
+    const cells = splitRow(lines[i]);
+    const name = cells[idxName] || "";
+    const email = (idxEmail >= 0 ? cells[idxEmail] : "") || "";
+    const phone = (idxPhone >= 0 ? cells[idxPhone] : "") || "";
+    const message = (idxMessage >= 0 ? cells[idxMessage] : "") || undefined;
+    if (name && (phone || email)) {
+      rows.push({
+        name,
+        email: email || `${name.toLowerCase().replace(/[^a-z0-9]/g, "") || "lead"}@example.com`,
+        phone: phone || "0000000000",
+        message,
+      });
+    }
+  }
+  return rows;
+}
+
+export const ImportLeadsModal = ({
+  isOpen,
+  onClose,
+  onImport,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onImport: (rows: ImportedLeadInput[]) => Promise<void>;
+}) => {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [csvRows, setCsvRows] = useState<ImportedLeadInput[]>([]);
+  const [csvFileName, setCsvFileName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setCsvFileName(file.name);
+    const content = await file.text();
+    const parsed = parseCsvLeads(content);
+    setCsvRows(parsed);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const manualLead: ImportedLeadInput[] =
+      name.trim() && (phone.trim() || email.trim())
+        ? [
+            {
+              name: name.trim(),
+              phone: phone.trim() || "0000000000",
+              email: email.trim() || "lead@example.com",
+              message: message.trim() || "Added via CRM Portal",
+            },
+          ]
+        : [];
+    const payload = csvRows.length > 0 ? csvRows : manualLead;
+    if (payload.length === 0) return;
+    setSubmitting(true);
+    try {
+      await onImport(payload);
+      setName("");
+      setPhone("");
+      setEmail("");
+      setMessage("");
+      setCsvRows([]);
+      setCsvFileName("");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const canSubmit = csvRows.length > 0 || Boolean(name.trim() && (phone.trim() || email.trim()));
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 font-jakarta">
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-200 space-y-5">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="text-base font-bold text-[#0B132B]">Import / Add Leads</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Upload a CSV file or enter a lead manually to save to CRM.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 text-sm font-bold cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <label className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#93C5FD] bg-[#EFF6FF] p-4 text-center cursor-pointer hover:bg-blue-50/80 transition-colors">
+            <UploadCloud size={20} className="text-[#1865F2]" />
+            <span className="text-xs font-bold text-[#1865F2]">
+              {csvFileName ? csvFileName : "Choose CSV File (name, email, phone, message)"}
+            </span>
+            {csvRows.length > 0 && (
+              <span className="text-[11px] font-semibold text-emerald-600">
+                {csvRows.length} lead(s) ready to import
+              </span>
+            )}
+            <input type="file" accept=".csv" onChange={handleFileChange} className="hidden" />
+          </label>
+
+          {csvRows.length === 0 && (
+            <div className="space-y-3 pt-1 border-t border-slate-100">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Or Add Single Lead
+              </span>
+              <input
+                type="text"
+                placeholder="Buyer Full Name *"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2]"
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="tel"
+                  placeholder="Phone Number *"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2]"
+                />
+                <input
+                  type="email"
+                  placeholder="Email Address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2]"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Requirement / Note (optional)"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2]"
+              />
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || !canSubmit}
+              className="px-4 py-2 rounded-xl bg-[#1865F2] hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+            >
+              {submitting
+                ? "Importing..."
+                : csvRows.length > 0
+                  ? `Import ${csvRows.length} Lead(s)`
+                  : "Add Lead"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
