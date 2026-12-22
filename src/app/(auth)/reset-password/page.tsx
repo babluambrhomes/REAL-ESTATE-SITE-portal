@@ -8,11 +8,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
-import { useResetPasswordMutation } from "@/lib/features/auth/authMutations";
+import { useResetPasswordMutation } from "@/modules/auth/auth.mutations";
 import {
   resetPasswordSchema,
   type ResetPasswordForm as ResetPasswordFormType,
-} from "@/lib/features/auth/schemas";
+} from "@/modules/auth/auth.schema";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import toast from "react-hot-toast";
 

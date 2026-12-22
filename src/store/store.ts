@@ -1,7 +1,7 @@
 import { configureStore } from "@reduxjs/toolkit";
-import authReducer from "./slice/authSlice";
-import locationReducer, { persistLocation } from "./slice/locationSlice";
-import workspaceReducer from "./slice/workspaceSlice";
+import authReducer from "./auth.slice";
+import locationReducer, { persistLocation } from "./location.slice";
+import workspaceReducer from "./workspace.slice";
 
 export const store = configureStore({
   reducer: {

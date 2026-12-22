@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, FileQuestion, Home } from "lucide-react";
-import { usePermissions } from "@/lib/auth/usePermissions";
+import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 
 export default function NotFound() {

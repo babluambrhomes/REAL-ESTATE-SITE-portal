@@ -13,20 +13,20 @@ import {
   isAuthData,
   isOtpChallenge,
   useLoginMutation,
-} from "@/lib/features/auth/authMutations";
-import { clearOtpState } from "@/store/slice/authSlice";
+} from "@/modules/auth/auth.mutations";
+import { clearOtpState } from "@/store/auth.slice";
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   loginEmailSchema,
   loginPhoneSchema,
   type LoginEmailForm,
   type LoginPhoneForm,
-} from "@/lib/features/auth/schemas";
+} from "@/modules/auth/auth.schema";
 import toast from "react-hot-toast";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
-import { GoogleAuth } from "@/components/auth/GoogleAuth";
+import { GoogleAuth } from "@/guards/GoogleAuth";
 
-import { VerifyOtpForm } from "@/components/auth/VerifyOtpForm";
+import { VerifyOtpForm } from "@/guards/VerifyOtpForm";
 import type { LoginMode } from "@/types";
 
 

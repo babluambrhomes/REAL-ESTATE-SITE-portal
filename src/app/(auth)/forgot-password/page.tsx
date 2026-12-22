@@ -5,11 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForgotPasswordMutation } from "@/lib/features/auth/authMutations";
+import { useForgotPasswordMutation } from "@/modules/auth/auth.mutations";
 import {
   forgotPasswordSchema,
   type ForgotPasswordForm as ForgotPasswordFormType,
-} from "@/lib/features/auth/schemas";
+} from "@/modules/auth/auth.schema";
 
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
 

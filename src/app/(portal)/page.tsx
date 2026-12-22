@@ -3,8 +3,8 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { PageLoader } from "@/components/ui/PageLoader";
-import { usePermissions } from "@/lib/auth/usePermissions";
-import { getScopeHomePath } from "@/lib/auth/access-control";
+import { usePermissions } from "@/helpers/usePermissions";
+import { getScopeHomePath } from "@/helpers/accessControl";
 
 export default function PortalHomeRedirectPage() {
   const router = useRouter();

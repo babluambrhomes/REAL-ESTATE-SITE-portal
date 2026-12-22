@@ -56,13 +56,25 @@ export interface CreatePropertyVariantInput {
   variantName: string;
   bedrooms: number;
   bathrooms: number;
+  balconies?: number;
   price: number;
   priceUnit?: "TOTAL" | "PER_MONTH" | "PER_YEAR";
+  totalPrice?: number;
+  mrpPrice?: number;
   pricePerSqft: number;
+  discountPercent?: number;
+  maintenanceCharges?: number;
+  bookingAmount?: number;
+  otherCharges?: number;
   totalArea: number;
-  totalAreaUnit: "sqft";
+  totalAreaUnit: "sqft" | "sqyd" | "sqmt";
+  floorNumber?: number;
+  totalFloors?: number;
   furnishingStatus: "FURNISHED" | "SEMI_FURNISHED" | "UNFURNISHED";
+  furnishingItems?: Array<{ item: string; count: number }>;
   availabilityStatus: "READY_TO_MOVE" | "UNDER_CONSTRUCTION" | "NEW_LAUNCH";
+  marketOutlook?: string;
+  seoKeywords?: string;
 }
 
 export interface CreatePropertyInput {
@@ -73,15 +85,32 @@ export interface CreatePropertyInput {
   propertyStatus: "DRAFT" | "AVAILABLE" | "UNDER_OFFER" | "SOLD" | "RENTED" | "LEASED" | "WITHDRAWN";
   city: string;
   state: string;
+  country?: string;
   pincode: string;
   addressLine: string;
   latitude?: number;
   longitude?: number;
+  listedBy?: "OWNER" | "AGENT" | "BUILDER";
+  amenities?: string[];
+  nearbyPlaces?: string[];
+  priceJustification?: string;
+  otherAdvantages?: string[];
+  locationAdvantage?: string;
+  reraNumber?: string;
+  contactName?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  metaTitle?: string;
+  metaDescription?: string;
+  metaKeywords?: string;
   variants: CreatePropertyVariantInput[];
 }
 
 export interface PortalPropertyRecord {
   id: string;
+  slug?: string;
+  propertyCode?: string;
+  listedBy?: string;
   title: string;
   description?: string;
   transactionType?: "SALE" | "RENT";
@@ -91,20 +120,37 @@ export interface PortalPropertyRecord {
   verificationStatus?: string;
   city?: string;
   state?: string;
+  country?: string;
   pincode?: string;
   addressLine?: string;
   latitude?: number | string | null;
   longitude?: number | string | null;
+  reraNumber?: string;
+  amenities?: string[];
+  nearbyPlaces?: string[];
+  priceJustification?: string;
+  otherAdvantages?: string[];
+  locationAdvantage?: string;
+  metaTitle?: string;
+  metaDescription?: string;
+  metaKeywords?: string;
   featuredImage?: string;
+  images?: Array<{ id?: string; url?: string; isFeatured?: boolean } | string>;
   minPrice?: number | string;
   viewsCount?: number;
   likesCount?: number;
   variant?: Partial<CreatePropertyVariantInput> & {
-    images?: Array<{ url?: string; isFeatured?: boolean }>;
+    id?: string;
+    images?: Array<{ id?: string; url?: string; isFeatured?: boolean }>;
+    floorPlans?: Array<{ url?: string; title?: string }>;
+    brochure?: string | null;
   };
   variants?: Array<
     Partial<CreatePropertyVariantInput> & {
-      images?: Array<{ url?: string; isFeatured?: boolean }>;
+      id?: string;
+      images?: Array<{ id?: string; url?: string; isFeatured?: boolean }>;
+      floorPlans?: Array<{ url?: string; title?: string }>;
+      brochure?: string | null;
     }
   >;
 }
@@ -115,7 +161,7 @@ export interface PropertyDraft {
   sellerRole?: "Owner" | "Agent/Broker" | "Builder/Developer";
   agencyName?: string;
   reraNumber?: string;
-  propertyType?: "Residential" | "Commercial" | "Plot/Land";
+  propertyType?: "All" | "Residential" | "Commercial" | "Plot/Land";
   propertyCategory?: "Sell" | "Rent" | "PG/Co-Living";
   monthlyRent?: string;
   securityDeposit?: string;
@@ -132,6 +178,7 @@ export interface PropertyDraft {
   fullAddress?: string;
   bhk?: string;
   builtUpArea?: string;
+  areaUnit?: "sqft" | "sqyd" | "sqmt";
   floorNumber?: string;
   totalFloor?: string;
   constructionStatus?: string;

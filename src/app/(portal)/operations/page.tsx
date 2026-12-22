@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { PortalStats } from "@/components/dashboard/PortalStats";
-import { PortalCharts } from "@/components/dashboard/PortalCharts";
-import { PortalWidgets } from "@/components/dashboard/PortalWidgets";
-import { DashboardVerificationCard } from "@/components/dashboard/DashboardVerificationCard";
-import { useDashboardSummary } from "@/lib/features/dashboard/useDashboardSummary";
+import { PortalCharts } from "@/modules/dashboard/PortalCharts";
+import {
+  DashboardVerificationCard,
+  PortalStats,
+  PortalWidgets,
+} from "@/modules/dashboard/PortalWidgets";
+import { useDashboardSummary } from "@/modules/dashboard/dashboard.hooks";
 
 export default function OperationsDashboardPage() {
   const router = useRouter();

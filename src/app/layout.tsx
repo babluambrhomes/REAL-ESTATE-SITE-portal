@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { Outfit, Plus_Jakarta_Sans, Poppins, Playfair_Display, M_PLUS_Rounded_1c } from "next/font/google";
-import { Providers } from "@/lib/providers";
+import { Poppins, Playfair_Display } from "next/font/google";
+import { Providers } from "@/config/providers";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
 

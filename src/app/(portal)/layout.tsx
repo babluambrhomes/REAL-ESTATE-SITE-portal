@@ -6,12 +6,12 @@ import { PortalSidebar } from "@/components/layout/PortalSidebar";
 import { PortalHeader } from "@/components/layout/PortalHeader";
 import { useAppSelector } from "@/store/hooks";
 import { PageLoader } from "@/components/ui/PageLoader";
-import { usePermissions } from "@/lib/auth/usePermissions";
+import { usePermissions } from "@/helpers/usePermissions";
 import {
   getScopeHomePath,
   getSectionHomeFromPath,
   saveLastAllowedPortalPath,
-} from "@/lib/auth/access-control";
+} from "@/helpers/accessControl";
 
 export default function PortalLayout({
   children,
@@ -72,7 +72,7 @@ export default function PortalLayout({
       </Suspense>
 
       <div
-        className={`flex-1 transition-all duration-300 ease-in-out min-h-screen flex flex-col ${
+        className={`flex-1 min-w-0 overflow-x-clip transition-all duration-300 ease-in-out min-h-screen flex flex-col ${
           collapsed ? "ml-[76px]" : "ml-[240px]"
         }`}
       >
@@ -81,7 +81,7 @@ export default function PortalLayout({
             <PortalHeader />
           </div>
         </div>
-        <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1600px] w-full mx-auto space-y-6">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-7 max-w-[1600px] w-full mx-auto space-y-6">
           {children}
         </main>
       </div>

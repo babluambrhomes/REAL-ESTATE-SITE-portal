@@ -4,13 +4,13 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Home, LogOut, ShieldAlert } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { logoutPortalSession } from "@/lib/features/auth/authMutations";
-import { usePermissions } from "@/lib/auth/usePermissions";
+import { logoutPortalSession } from "@/modules/auth/auth.mutations";
+import { usePermissions } from "@/helpers/usePermissions";
 import {
   getLastAllowedPortalPath,
   getLastPortalHomePath,
   getScopeHomePath,
-} from "@/lib/auth/access-control";
+} from "@/helpers/accessControl";
 
 export default function UnauthorizedPage() {
   const router = useRouter();

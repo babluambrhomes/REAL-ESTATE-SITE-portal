@@ -9,21 +9,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff, Mail, Phone } from "lucide-react";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { clearOtpState } from "@/store/slice/authSlice";
-import { useRegisterMutation } from "@/lib/features/auth/authMutations";
-import { authApi } from "@/lib/features/auth/authApi";
+import { clearOtpState } from "@/store/auth.slice";
+import { useRegisterMutation } from "@/modules/auth/auth.mutations";
+import { authApi } from "@/modules/auth/auth.api";
 import {
   registerEmailSchema,
 
   registerPhoneSchema,
   type RegisterEmailForm,
   type RegisterPhoneForm,
-} from "@/lib/features/auth/schemas";
+} from "@/modules/auth/auth.schema";
 import toast from "react-hot-toast";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
-import { GoogleAuth } from "@/components/auth/GoogleAuth";
+import { GoogleAuth } from "@/guards/GoogleAuth";
 
-import { VerifyOtpForm } from "@/components/auth/VerifyOtpForm";
+import { VerifyOtpForm } from "@/guards/VerifyOtpForm";
 import type { RegisterMode } from "@/types";
 
 
@@ -104,7 +104,7 @@ export default function RegisterForm() {
 
       toast.success("Email added successfully");
       router.push("/");
-    } catch (error) {
+    } catch {
       toast.error("Unable to add email");
     }
   };

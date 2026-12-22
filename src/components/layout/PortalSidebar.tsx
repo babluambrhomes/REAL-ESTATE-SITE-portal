@@ -8,14 +8,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronRight, Users } from "lucide-react";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { NAV_PERMISSIONS } from "@/lib/auth/access-control";
-import { logoutPortalSession } from "@/lib/features/auth/authMutations";
-import { usePermissions } from "@/lib/auth/usePermissions";
+import { NAV_PERMISSIONS } from "@/helpers/accessControl";
+import { logoutPortalSession } from "@/modules/auth/auth.mutations";
+import { usePermissions } from "@/helpers/usePermissions";
 import {
   DEFAULT_AVATAR_URL,
   isUnoptimizedAccountImage,
   resolveSafeAccountImage,
-} from "@/components/account/helpers";
+} from "@/modules/account/account.helpers";
 
 // =====================================================
 // TYPES
@@ -80,6 +80,18 @@ const SIDEBAR_MENU: MenuItem[] = [
         icon: "/icon/sidebar/drafts.svg",
       },
       {
+        id: "property-ratings",
+        label: "Ratings",
+        href: "/property/ratings",
+        icon: "/icon/sidebar/insights.svg",
+      },
+      {
+        id: "property-faqs",
+        label: "FAQS",
+        href: "/property/faqs",
+        icon: "/icon/sidebar/diagnosis.svg",
+      },
+      {
         id: "boost-property",
         label: "Boost Property",
         href: "/upgrade-plane",
@@ -116,32 +128,32 @@ const SIDEBAR_MENU: MenuItem[] = [
       {
         id: "site-visits",
         label: "Site Visits",
-        href: "/crm?tab=site-visit",
+        href: "/crm?tab=site-visits",
         icon: "/icon/sidebar/site-visits.svg",
         permission: "siteVisit.read",
       },
       {
         id: "pipeline",
         label: "Pipeline",
-        href: "/crm?tab=negotiation",
+        href: "/crm?tab=pipeline",
         icon: "/icon/sidebar/pipeline.svg",
       },
       {
         id: "tasks",
         label: "Tasks",
-        href: "/crm?tab=new",
+        href: "/crm?tab=tasks",
         icon: "/icon/sidebar/tasks.svg",
       },
       {
         id: "lead-history",
         label: "Lead History",
-        href: "/crm?tab=converted",
+        href: "/crm?tab=lead-history",
         icon: "/icon/sidebar/lead-history.svg",
       },
       {
         id: "response-time",
         label: "Response Time",
-        href: "/crm?tab=not-respond",
+        href: "/crm?tab=response-time",
         icon: "/icon/sidebar/response-time.svg",
       },
     ],
@@ -150,15 +162,89 @@ const SIDEBAR_MENU: MenuItem[] = [
   {
     id: "audience",
     label: "Audience",
-    href: "/audience",
     icon: "/icon/sidebar/audience.svg",
+    children: [
+      {
+        id: "audience-overview",
+        label: "Overview",
+        href: "/audience?tab=overview",
+        icon: "/icon/sidebar/audience.svg",
+      },
+      {
+        id: "audience-followers",
+        label: "Followers",
+        href: "/audience?tab=followers",
+        icon: "/icon/sidebar/leads.svg",
+      },
+      {
+        id: "audience-visitors",
+        label: "Profile Visitors",
+        href: "/audience?tab=visitors",
+        icon: "/icon/sidebar/follow-ups.svg",
+      },
+      {
+        id: "audience-activity",
+        label: "Post Activity",
+        href: "/audience?tab=activity",
+        icon: "/icon/sidebar/pipeline.svg",
+      },
+      {
+        id: "audience-ratings",
+        label: "Ratings",
+        href: "/audience?tab=ratings",
+        icon: "/icon/sidebar/insights.svg",
+      },
+      {
+        id: "audience-faqs",
+        label: "FAQS",
+        href: "/audience?tab=faqs",
+        icon: "/icon/sidebar/diagnosis.svg",
+      },
+    ],
   },
 
   {
-    id: "content",
-    label: "Content",
-    href: "/content",
+    id: "blogs",
+    label: "Blogs",
     icon: "/icon/sidebar/content.svg",
+    children: [
+      {
+        id: "blogs-list",
+        label: "Blogs",
+        href: "/content?tab=blogs",
+        icon: "/icon/sidebar/content.svg",
+      },
+      {
+        id: "blog-details",
+        label: "Blog Details",
+        href: "/content?tab=blog-details",
+        icon: "/icon/sidebar/diagnosis.svg",
+      },
+      {
+        id: "create-blog",
+        label: "Create Blog",
+        href: "/content?tab=create-blog",
+        icon: "/icon/sidebar/my-post.svg",
+      },
+      {
+        id: "edit-blog",
+        label: "Edit Blog",
+        href: "/content?tab=edit-blog",
+        icon: "/icon/sidebar/drafts.svg",
+      },
+      {
+        id: "blog-drafts",
+        label: "Drafts",
+        href: "/content?tab=drafts",
+        icon: "/icon/sidebar/drafts.svg",
+      },
+      {
+        id: "content-media",
+        label: "Media & Assets",
+        href: "/content?tab=media",
+        icon: "/icon/sidebar/my-properties.svg",
+      },
+    ],
   },
 
   {
@@ -177,9 +263,24 @@ const SIDEBAR_MENU: MenuItem[] = [
 
   {
     id: "team",
-    label: "Team",
+    label: "Team & Permissions",
     href: "/team",
+    icon: "/icon/sidebar/analytics.svg",
     permission: NAV_PERMISSIONS.team,
+  },
+
+  {
+    id: "help-support",
+    label: "Help & Support",
+    href: "/help-support",
+    icon: "/icon/sidebar/insights.svg",
+  },
+
+  {
+    id: "settings-security",
+    label: "Settings & Security",
+    href: "/settings",
+    icon: "/icon/sidebar/account.svg",
   },
 
   {
@@ -261,6 +362,8 @@ export const PortalSidebar = ({
   };
 
   const crmTab = searchParams.get("tab") ?? "all";
+  const audienceTab = searchParams.get("tab") ?? "overview";
+  const contentTab = searchParams.get("tab") ?? "media";
 
   // ---------------------------------------------------
   // ACCORDION STATE
@@ -268,6 +371,10 @@ export const PortalSidebar = ({
 
   const routeMenu = normalizedPathname.startsWith("/crm")
     ? "crm"
+    : normalizedPathname.startsWith("/audience")
+    ? "audience"
+    : normalizedPathname.startsWith("/content")
+    ? "blogs"
     : normalizedPathname.startsWith("/property") ||
       normalizedPathname === "/projects"
     ? "properties"
@@ -371,6 +478,22 @@ export const PortalSidebar = ({
       const tab = new URLSearchParams(query ?? "").get("tab");
 
       return crmTab === (tab ?? "all");
+    }
+
+    if (hrefPath === `${scopePrefix}/audience` || hrefPath === "/audience") {
+      if (pathname !== hrefPath) {
+        return false;
+      }
+      const tab = new URLSearchParams(query ?? "").get("tab");
+      return audienceTab === (tab ?? "overview");
+    }
+
+    if (hrefPath === `${scopePrefix}/content` || hrefPath === "/content") {
+      if (pathname !== hrefPath) {
+        return false;
+      }
+      const tab = new URLSearchParams(query ?? "").get("tab");
+      return contentTab === (tab ?? "media");
     }
 
     if (hrefPath === "/" || hrefPath === scopePrefix) {
