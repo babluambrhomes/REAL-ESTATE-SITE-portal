@@ -1,7 +1,3 @@
-// ============================================================
-// Public Visibility, Media & Formatting Helpers
-// ============================================================
-
 import type { PortalPropertyRecord, PropertyDraft } from "@/types";
 
 export const PROPERTY_DRAFTS_STORAGE_KEY = "roofin_post_property_drafts";
@@ -98,8 +94,7 @@ export function getSavedPropertyDrafts(): PropertyDraft[] {
     }
 
     return safeList;
-  } catch (e) {
-    console.warn("Could not load property drafts", e);
+  } catch {
     return [];
   }
 }
@@ -123,10 +118,6 @@ export function deletePropertyDraft(draftId: string): void {
   localStorage.removeItem(LEGACY_PROPERTY_DRAFT_KEY);
   window.dispatchEvent(new Event(PROPERTY_DRAFT_EVENT));
 }
-
-// ============================================================
-// Portal Property List Mappers & Error Helpers
-// ============================================================
 
 export interface PortalPropertiesProps {
   onPostProperty?: (editId?: string) => void;
@@ -313,14 +304,4 @@ export function updateLegacyLocalPropertyStatus(
   } catch {
     return;
   }
-}
-
-export function formatApiErrorMessage(error: unknown, fallback: string): string {
-  const apiErr = error as {
-    response?: { data?: { message?: string | string[] } };
-    message?: string;
-  };
-  const msg = apiErr?.response?.data?.message;
-  if (Array.isArray(msg)) return msg.join(", ");
-  return msg || apiErr?.message || fallback;
 }

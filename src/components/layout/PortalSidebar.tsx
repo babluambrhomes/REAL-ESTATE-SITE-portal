@@ -17,10 +17,6 @@ import {
   resolveSafeAccountImage,
 } from "@/modules/account/account.helpers";
 
-// =====================================================
-// TYPES
-// =====================================================
-
 type MenuItem = {
   id: string;
   label: string;
@@ -292,10 +288,6 @@ const SIDEBAR_MENU: MenuItem[] = [
   },
 ];
 
-// =====================================================
-// SIDEBAR ICON
-// =====================================================
-
 const SidebarIcon = ({
   src,
   className = "w-[18px] h-[18px]",
@@ -321,10 +313,6 @@ const SidebarIcon = ({
     }}
   />
 );
-
-// =====================================================
-// MAIN COMPONENT
-// =====================================================
 
 export const PortalSidebar = ({
   collapsed,
@@ -365,10 +353,6 @@ export const PortalSidebar = ({
   const audienceTab = searchParams.get("tab") ?? "overview";
   const contentTab = searchParams.get("tab") ?? "media";
 
-  // ---------------------------------------------------
-  // ACCORDION STATE
-  // ---------------------------------------------------
-
   const routeMenu = normalizedPathname.startsWith("/crm")
     ? "crm"
     : normalizedPathname.startsWith("/audience")
@@ -388,10 +372,6 @@ export const PortalSidebar = ({
   const openMenu =
     manualToggle?.path === normalizedPathname ? manualToggle.menu : routeMenu;
 
-  // ---------------------------------------------------
-  // USER
-  // ---------------------------------------------------
-
   const userName =
     [
       user?.person?.firstName,
@@ -401,10 +381,6 @@ export const PortalSidebar = ({
       .join(" ") ||
     user?.email ||
     "User";
-
-  // ---------------------------------------------------
-  // PERMISSION CHECK
-  // ---------------------------------------------------
 
   const hasPermission = (
     permission?: string | string[] | null
@@ -417,10 +393,6 @@ export const PortalSidebar = ({
 
     return can(permission);
   };
-
-  // ---------------------------------------------------
-  // FILTER MENU
-  // ---------------------------------------------------
 
   const filterMenu = (items: MenuItem[]): MenuItem[] => {
     return items
@@ -454,10 +426,6 @@ export const PortalSidebar = ({
   };
 
   const menuItems = filterMenu(SIDEBAR_MENU);
-
-  // ---------------------------------------------------
-  // ROUTE ACTIVE CHECK
-  // ---------------------------------------------------
 
   const isActive = (item: MenuItem): boolean => {
     if (!item.href) {
@@ -517,28 +485,16 @@ export const PortalSidebar = ({
     );
   };
 
-  // ---------------------------------------------------
-  // NAVIGATION
-  // ---------------------------------------------------
-
   const navigate = (href?: string) => {
     if (!href) return;
 
     router.push(href);
   };
 
-  // ---------------------------------------------------
-  // LOGOUT
-  // ---------------------------------------------------
-
   const handleLogout = () => {
     logoutPortalSession(dispatch, accessToken);
     router.push("/login");
   };
-
-  // ---------------------------------------------------
-  // STYLES
-  // ---------------------------------------------------
 
   const navItemBase =
     "w-full flex items-center gap-3 rounded-xl text-[13px] transition-all cursor-pointer";
@@ -557,10 +513,6 @@ export const PortalSidebar = ({
 
   const subIdle =
     "text-slate-700 font-medium hover:bg-slate-50 hover:text-[#1865F2]";
-
-  // ---------------------------------------------------
-  // RECURSIVE MENU RENDERER
-  // ---------------------------------------------------
 
   const renderMenu = (items: MenuItem[]): React.ReactNode => {
     return items.map((item) => {
@@ -701,10 +653,6 @@ export const PortalSidebar = ({
       );
     });
   };
-
-  // ===================================================
-  // JSX
-  // ===================================================
 
   return (
     <aside

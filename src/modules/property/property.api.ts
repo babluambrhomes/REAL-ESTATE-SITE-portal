@@ -1,5 +1,5 @@
 import { apiClient } from "@/config/axios";
-import type { CreatePropertyInput, PortalPropertyRecord } from "@/types";
+import type { CreatePropertyInput, CreatePropertyVariantInput, PortalPropertyRecord } from "@/types";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -114,7 +114,11 @@ export const propertyApi = {
       .post<PropertyMutationResponse<unknown>>(`/properties/${propertyId}/variants`, data)
       .then((res) => res.data),
 
-  updateVariant: (propertyId: string, variantId: string, data: Record<string, unknown>) =>
+  updateVariant: (
+    propertyId: string,
+    variantId: string,
+    data: Partial<CreatePropertyVariantInput> | Record<string, unknown>
+  ) =>
     apiClient
       .patch<PropertyMutationResponse<unknown>>(
         `/properties/${propertyId}/variants/${variantId}`,

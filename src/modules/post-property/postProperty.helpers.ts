@@ -8,24 +8,16 @@ const SUBTYPE_TO_PROPERTY_TYPE: Record<string, PropertyType> = {
   "Independent House": PropertyType.HOUSE,
   Villa: PropertyType.VILLA,
   "Builder Floor": PropertyType.BUILDER_FLOOR,
-  Studio: PropertyType.STUDIO,
   Penthouse: PropertyType.PENTHOUSE,
+  Studio: PropertyType.STUDIO,
   "Farm House": PropertyType.FARM_HOUSE,
-  Duplex: PropertyType.HOUSE,
   "Office Space": PropertyType.COMMERCIAL_OFFICE,
   "Retail Shop": PropertyType.COMMERCIAL_SHOP,
   Showroom: PropertyType.SHOWROOM,
-  "Co-working": PropertyType.COMMERCIAL_OFFICE,
+  "Commercial Building": PropertyType.COMMERCIAL_BUILDING,
   Warehouse: PropertyType.WAREHOUSE,
-  "Industrial Unit": PropertyType.COMMERCIAL_BUILDING,
-  "Restaurant / Café": PropertyType.COMMERCIAL_SHOP,
-  "Other Commercial": PropertyType.COMMERCIAL_BUILDING,
-  "Industrial Plot": PropertyType.PLOT,
+  Plot: PropertyType.PLOT,
   "Agricultural Land": PropertyType.AGRICULTURAL_LAND,
-  "Farmhouse Plot": PropertyType.FARM_HOUSE,
-  "Institutional Plot": PropertyType.PLOT,
-  "Mixed-Use Plot": PropertyType.PLOT,
-  "Other Land": PropertyType.PLOT,
 };
 import {
   AMENITY_ICONS,
@@ -443,6 +435,8 @@ export function mapDraftToFormState(draft: PropertyDraft): PostPropertyFormState
       : base.marketOutlook,
     propertyHighlights: draft.propertyHighlights ?? base.propertyHighlights,
     seoKeywords: draft.seoKeywords ?? base.seoKeywords,
+    videoUrl: draft.videoUrl ?? base.videoUrl,
+    tour360Url: draft.tour360Url ?? base.tour360Url,
   };
 }
 
@@ -495,6 +489,8 @@ export function mapFormStateToDraft(
     marketOutlook: form.marketOutlook,
     propertyHighlights: form.propertyHighlights,
     seoKeywords: form.seoKeywords,
+    videoUrl: form.videoUrl,
+    tour360Url: form.tour360Url,
     currentStep,
     savedAt: new Date().toISOString(),
   };
@@ -691,6 +687,15 @@ export function mapApiPropertyToFormState(
       ? Number(primaryVariant.otherCharges).toLocaleString("en-IN")
       : current.otherCharges,
     pricePerSqft: calculatePricePerSqft(formattedPrice, area) || current.pricePerSqft,
+    videoUrl:
+      ((prop as { videoUploads?: Array<{ playbackUrl?: string | null }> }).videoUploads?.[0]
+        ?.playbackUrl ??
+        "") ||
+      current.videoUrl,
+    tour360Url:
+      ((primaryVariant as { tour360?: Array<{ url?: string }> } | undefined)?.tour360?.[0]?.url ??
+        "") ||
+      current.tour360Url,
     furnishType:
       primaryVariant?.furnishingStatus === "FURNISHED"
         ? "Fully Furnished"
@@ -703,36 +708,8 @@ export function mapApiPropertyToFormState(
 }
 
 
-// ============================================================
-// Wizard Persistence & API Helpers
-// ============================================================
-
 export const POST_PROPERTY_AUTOSAVE_KEY = "roofin_post_property_autosave";
 export const KYC_RETURN_TO_KEY = "roofin_kyc_return_to";
-
-interface ApiErrorShape {
-  response?: {
-    status?: number;
-    data?: {
-      message?: string | string[];
-      error?: string;
-    };
-  };
-  message?: string;
-}
-
-export function extractApiError(err: unknown): { status?: number; message: string } {
-  const apiErr = err as ApiErrorShape;
-  const status = apiErr?.response?.status;
-  const rawMessage = apiErr?.response?.data?.message;
-  const message = Array.isArray(rawMessage)
-    ? rawMessage.join(", ")
-    : rawMessage ||
-      apiErr?.response?.data?.error ||
-      apiErr?.message ||
-      "Could not publish property. Please try again.";
-  return { status, message };
-}
 
 export function extractPhotosFromProperty(prop?: PortalPropertyRecord): UploadedPhotoItem[] {
   if (!prop) return [];

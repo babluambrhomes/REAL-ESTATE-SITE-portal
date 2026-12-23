@@ -20,12 +20,12 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
+import { getApiErrorMessage } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { propertyApi } from "@/modules/property/property.api";
 import { savePropertyDraft } from "@/modules/property/property.helpers";
 import { useMyProperties, usePropertyMutations } from "@/modules/property/property.hooks";
 import {
-  formatApiErrorMessage,
   loadLegacyLocalProperties,
   mapApiPropertyToListItem,
   removeLegacyLocalProperty,
@@ -201,7 +201,7 @@ export function MyPropertiesTab({
         setActiveMenuId(null);
         toast.success("Property removed successfully");
       } catch (err) {
-        toast.error(formatApiErrorMessage(err, "Failed to delete property."));
+        toast.error(getApiErrorMessage(err, "Failed to delete property."));
       }
       return;
     }
@@ -269,7 +269,7 @@ export function MyPropertiesTab({
         setActiveMenuId(null);
         toast.success(`Property marked as ${nextDisplayStatus}`);
       } catch (err) {
-        toast.error(formatApiErrorMessage(err, "Could not update property status."));
+        toast.error(getApiErrorMessage(err, "Could not update property status."));
       }
       return;
     }
@@ -311,7 +311,7 @@ export function MyPropertiesTab({
           // Fallback to default formatter
         }
       }
-      toast.error(formatApiErrorMessage(err, "Failed to download property brochure."));
+      toast.error(getApiErrorMessage(err, "Failed to download property brochure."));
     }
   };
 

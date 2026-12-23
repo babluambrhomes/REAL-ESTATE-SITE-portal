@@ -1,5 +1,6 @@
 "use client";
 
+import { TrendingUp } from "lucide-react";
 import {
   AVAILABLE_FROM_OPTIONS,
   PREFERRED_TENANT_OPTIONS,
@@ -193,7 +194,9 @@ export function PriceStep({ form, onChange }: PriceStepProps) {
           )}
 
           <div className="p-3 rounded-xl bg-[#E6F9F0] border border-[#B3F0D2] flex items-center gap-3">
-            <span className="text-lg">📊</span>
+            <div className="w-8 h-8 rounded-lg bg-[#D1FAE5] flex items-center justify-center text-[#00A859] shrink-0">
+              <TrendingUp size={17} />
+            </div>
             <div>
               <h5 className="text-[13px] font-extrabold text-[#00A859]">
                 {form.pricePerSqft

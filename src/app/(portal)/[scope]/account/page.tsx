@@ -10,6 +10,7 @@ import {
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
 import { PageLoader } from "@/components/ui/PageLoader";
+import { getApiErrorMessage } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useDashboardSummary } from "@/modules/dashboard/dashboard.hooks";
 import { sellerApi, type SellerProfile } from "@/modules/seller/seller.api";
@@ -21,7 +22,6 @@ import {
   buildInitialAccountForm,
   computeProfileCompletionPercent,
   DEFAULT_AVATAR_URL,
-  extractAccountApiError,
   getIncompleteAccountTab,
   isAccountTabId,
   resolveSafeAccountImage,
@@ -233,7 +233,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } catch (err) {
-      toast.error(extractAccountApiError(err, "Could not save profile changes to server."));
+      toast.error(getApiErrorMessage(err, "Could not save profile changes to server."));
     } finally {
       setIsSaving(false);
     }
@@ -296,7 +296,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
     } catch (err) {
       updateFormField("avatarUrl", previousAvatarUrl);
       replacedPreview = true;
-      toast.error(extractAccountApiError(err, "Could not upload profile photo."));
+      toast.error(getApiErrorMessage(err, "Could not upload profile photo."));
     } finally {
       if (replacedPreview) {
         setTimeout(() => URL.revokeObjectURL(previewUrl), 250);

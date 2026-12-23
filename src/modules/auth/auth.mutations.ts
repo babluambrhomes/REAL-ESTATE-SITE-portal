@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError } from "axios";
 import { authApi } from "./auth.api";
+import { getApiErrorMessage as getErrorMessage } from "@/helpers";
 import { clearPortalNavigationHistory } from "@/helpers/accessControl";
 import { clearAuth, setAuth, setRequiresOtp, setOtpState, setVerificationToken } from "@/store/auth.slice";
 import { hydrateWorkspaces, resetWorkspace } from "@/store/workspace.slice";
@@ -11,7 +11,6 @@ import type {
   AuthSuccessResponse,
   OtpSentResponse,
   RegisterOtpResponse,
-  ApiError,
 } from "@/types";
 import type {
   RegisterRequest,
@@ -21,11 +20,6 @@ import type {
   ResetPasswordRequest,
 } from "@/types";
 import toast from "react-hot-toast";
-
-function getErrorMessage(error: unknown, fallback: string): string {
-  const axiosError = error as AxiosError<ApiError>;
-  return axiosError.response?.data?.message || fallback;
-}
 
 type AuthResponse = AuthSuccessResponse | OtpSentResponse | RegisterOtpResponse;
 type OtpChallengeResponse = OtpSentResponse | RegisterOtpResponse;

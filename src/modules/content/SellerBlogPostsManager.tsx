@@ -41,6 +41,7 @@ import {
   isUnoptimizedPropertyImage,
   resolvePropertyImageUrl,
 } from "@/modules/property/property.helpers";
+import { getApiErrorMessage, getApiErrorStatus } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 import { BlogStatus } from "@/types";
@@ -49,7 +50,6 @@ import {
   BLOG_CATEGORIES,
   BLOG_STATUS_BADGES,
   extractBlogList,
-  getBlogApiError,
   type BlogManagerViewMode,
 } from "./blogPost.helpers";
 
@@ -242,8 +242,8 @@ export function SellerBlogPostsManager({
       resetEditorState();
       setMode("list");
     } catch (err) {
-      const msg = getBlogApiError(err, "Could not save blog post.");
-      if ((err as { response?: { status?: number } })?.response?.status === 403) {
+      const msg = getApiErrorMessage(err, "Could not save blog post.");
+      if (getApiErrorStatus(err) === 403) {
         setPermissionNotice(msg);
       }
       toast.error(msg);
@@ -260,7 +260,7 @@ export function SellerBlogPostsManager({
       await queryClient.invalidateQueries({ queryKey: ["seller", "blog-posts"] });
       toast.success(`Post marked as ${status.toLowerCase()}`);
     } catch (err) {
-      toast.error(getBlogApiError(err, "Could not update post status."));
+      toast.error(getApiErrorMessage(err, "Could not update post status."));
     } finally {
       setBusyId(null);
     }
@@ -276,7 +276,7 @@ export function SellerBlogPostsManager({
       await queryClient.invalidateQueries({ queryKey: ["seller", "blog-posts"] });
       toast.success("Cover image removed");
     } catch (err) {
-      toast.error(getBlogApiError(err, "Could not remove post cover."));
+      toast.error(getApiErrorMessage(err, "Could not remove post cover."));
     } finally {
       setBusyId(null);
     }
@@ -290,7 +290,7 @@ export function SellerBlogPostsManager({
       await queryClient.invalidateQueries({ queryKey: ["seller", "blog-posts"] });
       toast.success("Blog post archived");
     } catch (err) {
-      toast.error(getBlogApiError(err, "Could not archive blog post."));
+      toast.error(getApiErrorMessage(err, "Could not archive blog post."));
     } finally {
       setBusyId(null);
     }

@@ -15,19 +15,14 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { crmApi, type ApiCommonQuestion } from "@/modules/crm/crm.api";
+import {
+  getApiErrorMessage as getErrorMessage,
+  getApiErrorStatus as getErrorStatus,
+} from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 
 type QuestionFilter = "ALL" | "PENDING" | "ANSWERED" | "CLOSED";
-
-function getErrorStatus(error: unknown): number | undefined {
-  return (error as { response?: { status?: number } })?.response?.status;
-}
-
-function getErrorMessage(error: unknown, fallback: string): string {
-  const err = error as { response?: { data?: { message?: string } }; message?: string };
-  return err?.response?.data?.message || err?.message || fallback;
-}
 
 function extractQuestionsList(payload: unknown): ApiCommonQuestion[] {
   if (Array.isArray(payload)) return payload;

@@ -6,13 +6,14 @@ import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Clock, FileText, Mail, Phone, ShieldCheck, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { getApiErrorMessage } from "@/helpers";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { usePermissions } from "@/helpers/usePermissions";
 import { authApi } from "@/modules/auth/auth.api";
 import { useKycDocuments } from "@/modules/seller/kyc.api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { updateUser } from "@/store/auth.slice";
-import { extractAccountApiError, type AccountProfileForm } from "./account.helpers";
+import type { AccountProfileForm } from "./account.helpers";
 
 interface VerificationTabProps {
   form: AccountProfileForm;
@@ -85,7 +86,7 @@ export function VerificationTab({
       toast.success(res?.message || "Contact updated successfully.");
       setContactModalMode(null);
     } catch (err) {
-      toast.error(extractAccountApiError(err, "Could not update contact details."));
+      toast.error(getApiErrorMessage(err, "Could not update contact details."));
     } finally {
       setUpdatingContact(false);
     }

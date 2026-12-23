@@ -35,11 +35,11 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { PageLoader } from "@/components/ui/PageLoader";
+import { getApiErrorMessage } from "@/helpers";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { usePermissions } from "@/helpers/usePermissions";
 import { propertyApi } from "@/modules/property/property.api";
 import {
-  formatApiErrorMessage,
   formatPriceInr,
   getSavedPropertyDrafts,
   isPropertyLive,
@@ -87,15 +87,10 @@ const INCLUSION_LABEL_BY_KEY = new Map<string, string>([
 ]);
 
 function extractPreviewImages(record: PortalPropertyRecord): UploadedPhotoItem[] {
-  const extra = record as unknown as {
-    images?: Array<string | ApiImageLike>;
-    coverImage?: string;
-    thumbnailUrl?: string;
-  };
   const candidates: Array<string | ApiImageLike> = [
     ...(record.variants?.[0]?.images ?? []),
     ...(record.variant?.images ?? []),
-    ...(Array.isArray(extra.images) ? extra.images : []),
+    ...(Array.isArray(record.images) ? record.images : []),
   ];
 
   const seen = new Set<string>();
@@ -120,7 +115,7 @@ function extractPreviewImages(record: PortalPropertyRecord): UploadedPhotoItem[]
     photos.push({
       id: "photo-0",
       img: resolvePropertyImageUrl(
-        record.featuredImage || extra.coverImage || extra.thumbnailUrl
+        record.featuredImage || record.coverImage || record.thumbnailUrl
       ),
       tag: "Cover Photo",
     });
@@ -182,17 +177,12 @@ export function PropertyPreviewView() {
 
     if (apiProperty) {
       const form = mapApiPropertyToFormState(apiProperty, base);
-      const extra = apiProperty as unknown as {
-        seller?: { name?: string };
-        user?: { sellerProfile?: { displayName?: string; companyName?: string } };
-        organization?: { name?: string };
-      };
       const primaryVariant = apiProperty.variants?.[0] ?? apiProperty.variant;
       const sellerName =
-        extra.seller?.name ||
-        extra.organization?.name ||
-        extra.user?.sellerProfile?.displayName ||
-        extra.user?.sellerProfile?.companyName ||
+        apiProperty.seller?.name ||
+        apiProperty.organization?.name ||
+        apiProperty.user?.sellerProfile?.displayName ||
+        apiProperty.user?.sellerProfile?.companyName ||
         "Property Owner";
 
       return {
@@ -307,7 +297,7 @@ export function PropertyPreviewView() {
         return;
       } catch (err) {
         if (!resolved.brochureUrl) {
-          toast.error(formatApiErrorMessage(err, "Brochure PDF is not available yet."));
+          toast.error(getApiErrorMessage(err, "Brochure PDF is not available yet."));
           setDownloadingBrochure(false);
           return;
         }
@@ -319,7 +309,7 @@ export function PropertyPreviewView() {
     if (resolved.brochureUrl) {
       window.open(resolvePropertyImageUrl(resolved.brochureUrl), "_blank", "noopener,noreferrer");
     } else {
-      toast("No brochure PDF attached to this listing yet.", { icon: "ℹ️" });
+      toast("No brochure PDF attached to this listing yet.");
     }
   };
 
@@ -957,7 +947,7 @@ export function PropertyPreviewView() {
                 <button
                   type="button"
                   onClick={() =>
-                    toast("Buyer preview: Site visit modal opens here for buyers.", { icon: "📅" })
+                    toast("Buyer preview: Site visit modal opens here for buyers.")
                   }
                   className="px-3.5 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
@@ -967,9 +957,7 @@ export function PropertyPreviewView() {
                 <button
                   type="button"
                   onClick={() =>
-                    toast("Buyer preview: Direct enquiry / call opens here for buyers.", {
-                      icon: "📞",
-                    })
+                    toast("Buyer preview: Direct enquiry / call opens here for buyers.")
                   }
                   className="px-3.5 py-2.5 rounded-xl border border-[#1865F2] text-[#1865F2] hover:bg-[#EAF2FF] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >

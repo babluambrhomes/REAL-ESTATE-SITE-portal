@@ -99,6 +99,8 @@ export interface PostPropertyFormState {
   marketOutlook: Record<string, string>;
   propertyHighlights: string[];
   seoKeywords: string[];
+  videoUrl: string;
+  tour360Url: string;
 }
 
 export const STEPPER = [
@@ -119,27 +121,19 @@ export const RESIDENTIAL_SUBTYPES = [
   { id: "studio", label: "Studio", img: "/images/subtypes/studio.png" },
   { id: "penthouse", label: "Penthouse", img: "/images/subtypes/penthouse.png" },
   { id: "farmhouse", label: "Farm House", img: "/images/subtypes/farm_house.png" },
-  { id: "duplex", label: "Duplex", img: "/images/subtypes/duplex.png" },
 ];
 
 export const COMMERCIAL_SUBTYPES = [
   { id: "office", label: "Office Space", img: "/images/properties/max-estate-tower-figma.jpg" },
   { id: "shop", label: "Retail Shop", img: "/images/properties/ambr-aspire-figma.jpg" },
   { id: "showroom", label: "Showroom", img: "/images/properties/property-4-clean.png" },
-  { id: "coworking", label: "Co-working", img: "/images/properties/luxury-living-room.jpg" },
+  { id: "building", label: "Commercial Building", img: "/images/properties/night-tower-figma.jpg" },
   { id: "warehouse", label: "Warehouse", img: "/images/properties/terraces-max-estate-clean.png" },
-  { id: "industrial", label: "Industrial Unit", img: "/images/properties/night-tower-figma.jpg" },
-  { id: "cafe", label: "Restaurant / Café", img: "/images/properties/compound-nbcc-figma.png" },
-  { id: "other-comm", label: "Other Commercial", img: "/images/subtypes/builder_floor.png" },
 ];
 
 export const PLOT_SUBTYPES = [
-  { id: "ind-plot", label: "Industrial Plot", img: "/categories/land.png" },
-  { id: "agri", label: "Agricultural Land", img: "/categories/land.png" },
-  { id: "farm-plot", label: "Farmhouse Plot", img: "/categories/farm_house.png" },
-  { id: "inst-plot", label: "Institutional Plot", img: "/categories/land.png" },
-  { id: "mixed-plot", label: "Mixed-Use Plot", img: "/categories/land.png" },
-  { id: "other-land", label: "Other Land", img: "/categories/land.png" },
+  { id: "plot", label: "Plot", img: "/categories/land.png" },
+  { id: "agri", label: "Agricultural Land", img: "/categories/farm_house.png" },
 ];
 
 export const POPULAR_LOCATIONS = [
@@ -435,4 +429,6 @@ export const INITIAL_POST_PROPERTY_STATE: PostPropertyFormState = {
 
   propertyHighlights: ["Gated Society", "Ready To Move"],
   seoKeywords: [],
+  videoUrl: "",
+  tour360Url: "",
 };

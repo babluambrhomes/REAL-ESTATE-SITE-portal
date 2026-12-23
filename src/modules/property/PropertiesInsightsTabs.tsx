@@ -15,17 +15,14 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
+import { getApiErrorMessage } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { crmApi, type ApiEnquiry, type ApiSiteVisit } from "@/modules/crm/crm.api";
 import { useMyProperties } from "@/modules/property/property.hooks";
 import { formatPriceInr } from "@/modules/property/property.helpers";
 import { useAppSelector } from "@/store/hooks";
-import {
-  formatApiErrorMessage,
-  type PropertyLeadItem,
-  type SiteVisitItem,
-} from "./property.helpers";
+import type { PropertyLeadItem, SiteVisitItem } from "./property.helpers";
 
 const BUYER_SEARCH_DATA = [
   {
@@ -450,7 +447,7 @@ export function PropertiesLeadsTab({ onSelectLead }: { onSelectLead?: (leadId: s
         <div className="rounded-xl border border-rose-200 bg-rose-50/80 px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-rose-800">
             <AlertCircle size={16} className="text-rose-600 shrink-0" />
-            <span>{formatApiErrorMessage(leadsQuery.error, "Could not load leads.")}</span>
+            <span>{getApiErrorMessage(leadsQuery.error, "Could not load leads.")}</span>
           </div>
           <button
             type="button"
@@ -586,7 +583,7 @@ export function PropertiesSiteVisitsTab() {
       toast.success("Site visit confirmed!");
     },
     onError: (err) => {
-      toast.error(formatApiErrorMessage(err, "Could not confirm site visit."));
+      toast.error(getApiErrorMessage(err, "Could not confirm site visit."));
     },
   });
 
@@ -609,7 +606,7 @@ export function PropertiesSiteVisitsTab() {
         <div className="rounded-xl border border-rose-200 bg-rose-50/80 px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-rose-800">
             <AlertCircle size={16} className="text-rose-600 shrink-0" />
-            <span>{formatApiErrorMessage(visitsQuery.error, "Could not load site visits.")}</span>
+            <span>{getApiErrorMessage(visitsQuery.error, "Could not load site visits.")}</span>
           </div>
           <button
             type="button"

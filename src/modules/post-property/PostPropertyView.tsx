@@ -7,6 +7,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, FileText, Headphones,
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
 import { PageLoader } from "@/components/ui/PageLoader";
+import { parseApiError } from "@/helpers";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { usePermissions } from "@/helpers/usePermissions";
 import {
@@ -29,7 +30,6 @@ import {
   calculatePricePerSqft,
   clearAutosavedPostProperty,
   createInitialFormState,
-  extractApiError,
   extractPhotosFromProperty,
   getSubtypesForDomain,
   KYC_RETURN_TO_KEY,
@@ -224,7 +224,7 @@ function PostPropertyWizard({
         await propertyApi.removePropertyImage(editId, deleteUrl);
         await queryClient.invalidateQueries({ queryKey: ["properties"] });
       } catch (err) {
-        const extracted = extractApiError(err);
+        const extracted = parseApiError(err, "Could not publish property. Please try again.");
         toast.error(extracted.message || "Could not remove image on server.");
         return;
       }
@@ -418,15 +418,22 @@ function PostPropertyWizard({
         propertyStatus: "DRAFT" as const,
       };
       const existingPropertyId = isEditMode && editId ? editId : createdPropertyId;
+      console.log("API Request:", {
+        uiCategory: form.propertyCategory,
+        uiSubtype: form.selectedSubtype,
+        endpoint: existingPropertyId ? `PATCH /properties/${existingPropertyId}` : "POST /properties",
+        payload,
+      });
       if (existingPropertyId) {
-        await updateProperty.mutateAsync({ id: existingPropertyId, payload });
+        const updatedRes = await updateProperty.mutateAsync({ id: existingPropertyId, payload });
+        console.log("API Response:", updatedRes);
         const targetVariantId = initialVariantId || createdVariantId;
         if (targetVariantId && payload.variants[0]) {
           try {
             await propertyApi.updateVariant(
               existingPropertyId,
               targetVariantId,
-              payload.variants[0] as unknown as Record<string, unknown>
+              payload.variants[0]
             );
           } catch {
             // Non-fatal if variant sync is skipped on partial draft
@@ -434,6 +441,7 @@ function PostPropertyWizard({
         }
       } else {
         const createdRes = await createProperty.mutateAsync(payload);
+        console.log("API Response:", createdRes);
         const newId = createdRes?.data?.id ?? null;
         const newVariantId =
           (createdRes as { data?: { variants?: Array<{ id?: string }> } })?.data?.variants?.[0]?.id ??
@@ -449,8 +457,8 @@ function PostPropertyWizard({
       persistAutosavedPostProperty(savedDraft);
       toast.success("Draft saved to database! You can resume it anytime under Drafts.");
     } catch (err) {
-      const { message } = extractApiError(err);
-      toast.error(message || "Could not save draft to database.");
+      const { message } = parseApiError(err, "Could not save draft to database.");
+      toast.error(message);
     }
   };
 
@@ -521,9 +529,16 @@ function PostPropertyWizard({
 
     try {
       const existingPropertyId = isEditMode && editId ? editId : createdPropertyId;
+      console.log("API Request:", {
+        uiCategory: form.propertyCategory,
+        uiSubtype: form.selectedSubtype,
+        endpoint: existingPropertyId ? `PATCH /properties/${existingPropertyId}` : "POST /properties",
+        payload,
+      });
       const response = existingPropertyId
         ? await updateProperty.mutateAsync({ id: existingPropertyId, payload })
         : await createProperty.mutateAsync(payload);
+      console.log("API Response:", response);
 
       const savedPropertyId = response?.data?.id || existingPropertyId;
       const savedVariantId =
@@ -542,7 +557,7 @@ function PostPropertyWizard({
           await propertyApi.updateVariant(
             existingPropertyId,
             savedVariantId,
-            payload.variants[0] as unknown as Record<string, unknown>
+            payload.variants[0]
           );
         } catch {
           // Non-fatal if updateProperty already persisted primary variant fields
@@ -577,7 +592,7 @@ function PostPropertyWizard({
         try {
           await uploadImages.mutateAsync({ propertyId: savedPropertyId, formData });
         } catch (uploadErr: unknown) {
-          const uploadErrorInfo = extractApiError(uploadErr);
+          const uploadErrorInfo = parseApiError(uploadErr, "Image upload failed.");
           setSubmitError({
             status: uploadErrorInfo.status,
             message: `Property saved, but image upload failed (${uploadErrorInfo.message}). Click Retry / ${
@@ -673,7 +688,8 @@ function PostPropertyWizard({
       setIsSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err: unknown) {
-      const extracted = extractApiError(err);
+      const extracted = parseApiError(err, "Could not publish property. Please try again.");
+      console.error("API Error:", extracted, err);
       setSubmitError(extracted);
       toast.error(extracted.message);
     } finally {
@@ -871,6 +887,8 @@ function PostPropertyWizard({
 
           {currentStep === 6 && (
             <MediaStep
+              form={form}
+              onChange={updateForm}
               uploadedPhotos={uploadedPhotos}
               selectedPhotoId={selectedPhotoId}
               uploadedVideo={uploadedVideo}
@@ -1104,8 +1122,6 @@ export const PortalPostProperty = ({
   const resumeDraftId = draftParam || (!isEditMode ? editParam : null);
 
   const editDetailQuery = usePropertyDetail(editId);
-
-  console.log("Edit Detail Query:", editDetailQuery);
 
   const resolvedSession = useMemo(() => {
     const baseForm = createInitialFormState();

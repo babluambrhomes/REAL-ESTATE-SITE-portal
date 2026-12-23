@@ -24,13 +24,3 @@ export function extractBlogList(res: unknown): SellerBlogPost[] {
   }
   return [];
 }
-
-export function getBlogApiError(error: unknown, fallback: string): string {
-  const apiErr = error as {
-    response?: { data?: { message?: string | string[] } };
-    message?: string;
-  };
-  const msg = apiErr?.response?.data?.message;
-  if (Array.isArray(msg)) return msg.join(", ");
-  return msg || apiErr?.message || fallback;
-}

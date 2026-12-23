@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { FileText, Plus, Sparkles, Star, Trash2, Upload, Video } from "lucide-react";
+import { FileText, Link2, Plus, Sparkles, Star, Trash2, Upload, Video, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { usePermissions } from "@/helpers/usePermissions";
-import type { UploadedMediaFile, UploadedPhotoItem } from "./postProperty.constants";
+import type { PostPropertyFormState, UploadedMediaFile, UploadedPhotoItem } from "./postProperty.constants";
 
 type MediaTab = "all" | "photos" | "videos" | "tour" | "floorPlan";
 
 interface MediaStepProps {
+  form: PostPropertyFormState;
+  onChange: <K extends keyof PostPropertyFormState>(key: K, value: PostPropertyFormState[K]) => void;
   uploadedPhotos: UploadedPhotoItem[];
   selectedPhotoId: string;
   uploadedVideo: UploadedMediaFile | null;
@@ -27,14 +29,16 @@ interface MediaStepProps {
   onUpdatePhotoTag: (id: string, tag: string) => void;
   onTriggerVideoUpload: () => void;
   onRemoveVideo: () => void;
-  onTriggerTourUpload: () => void;
-  onRemoveTour: () => void;
+  onTriggerTourUpload?: () => void;
+  onRemoveTour?: () => void;
   onTriggerFloorPlanUpload: () => void;
   onRemoveFloorPlan: () => void;
   onTriggerBrochureUpload: () => void;
 }
 
 export function MediaStep({
+  form,
+  onChange,
   uploadedPhotos,
   selectedPhotoId,
   uploadedVideo,
@@ -52,8 +56,6 @@ export function MediaStep({
   onUpdatePhotoTag,
   onTriggerVideoUpload,
   onRemoveVideo,
-  onTriggerTourUpload,
-  onRemoveTour,
   onTriggerFloorPlanUpload,
   onRemoveFloorPlan,
   onTriggerBrochureUpload,
@@ -66,11 +68,14 @@ export function MediaStep({
 
   const selectedPhoto = uploadedPhotos.find((photo) => photo.id === selectedPhotoId) ?? null;
 
+  const hasVideo = Boolean(uploadedVideo || form.videoUrl.trim());
+  const hasTour = Boolean(uploadedTour || form.tour360Url.trim());
+
   const filterTabs: Array<{ id: MediaTab; label: string }> = [
     { id: "all", label: "All Media" },
     { id: "photos", label: `Photos (${uploadedPhotos.length})` },
-    { id: "videos", label: `Videos (${uploadedVideo ? 1 : 0})` },
-    { id: "tour", label: `Virtual Tour (${uploadedTour ? 1 : 0})` },
+    { id: "videos", label: `Videos (${hasVideo ? 1 : 0})` },
+    { id: "tour", label: `Virtual Tour (${hasTour ? 1 : 0})` },
     ...(showExtendedMedia
       ? [{ id: "floorPlan" as const, label: `Floor Plan (${uploadedFloorPlan ? 1 : 0})` }]
       : []),
@@ -322,8 +327,30 @@ export function MediaStep({
       {(showVideos || showTour) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
           {showVideos && (
-            <div>
-              <h4 className="text-[13px] font-bold text-[#0B132B] mb-2">Videos</h4>
+            <div className="space-y-2.5">
+              <h4 className="text-[13px] font-bold text-[#0B132B]">Videos</h4>
+
+              <div className="relative flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-white focus-within:border-[#1865F2] shadow-2xs gap-2">
+                <Link2 size={14} className="text-slate-400 shrink-0" />
+                <input
+                  type="url"
+                  value={form.videoUrl}
+                  onChange={(e) => onChange("videoUrl", e.target.value)}
+                  placeholder="Paste Video URL (YouTube, Vimeo, or MP4 link)"
+                  className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                />
+                {form.videoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => onChange("videoUrl", "")}
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
+                    aria-label="Clear video URL"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
               {uploadedVideo ? (
                 <div className="rounded-xl border border-blue-200 p-4 bg-blue-50/50 flex items-center justify-between shadow-2xs">
                   <div className="flex items-center gap-3 min-w-0">
@@ -352,58 +379,59 @@ export function MediaStep({
                 <button
                   type="button"
                   onClick={onTriggerVideoUpload}
-                  className="w-full rounded-xl border-2 border-dashed border-slate-200 hover:border-blue-300 p-6 flex flex-col items-center justify-center text-center bg-slate-50/50 hover:bg-blue-50/30 transition-colors cursor-pointer"
+                  className="w-full rounded-xl border-2 border-dashed border-slate-200 hover:border-blue-300 p-4 flex flex-col items-center justify-center text-center bg-slate-50/50 hover:bg-blue-50/30 transition-colors cursor-pointer"
                 >
-                  <Video size={24} className="text-[#1865F2] mb-2" />
-                  <span className="text-xs font-bold text-slate-800">Upload Video Tour</span>
+                  <Video size={20} className="text-[#1865F2] mb-1" />
+                  <span className="text-xs font-bold text-slate-800">Or Upload Video File</span>
                   <span className="text-[10px] text-slate-400 mt-0.5">MP4 or WEBM (Max 20 MB, up to 50s)</span>
                 </button>
               ) : (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-400">
-                  Video upload is not enabled for your current role.
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-400">
+                  File upload disabled for your role — use Video URL above.
                 </div>
               )}
             </div>
           )}
 
           {showTour && (
-            <div>
-              <h4 className="text-[13px] font-bold text-[#0B132B] mb-2">360° Virtual Tour</h4>
-              {uploadedTour ? (
-                <div className="rounded-xl border border-blue-200 p-4 bg-blue-50/50 flex items-center justify-between shadow-2xs">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-lg bg-[#1865F2] text-white flex items-center justify-center shrink-0">
-                      <Sparkles size={20} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#0B132B] truncate">
-                        {uploadedTour.name}
-                      </p>
-                      <p className="text-[10px] text-slate-500 font-medium">
-                        {uploadedTour.size} • 3D Interactive Tour
-                      </p>
-                    </div>
-                  </div>
+            <div className="space-y-2.5">
+              <h4 className="text-[13px] font-bold text-[#0B132B]">360° Virtual Tour</h4>
+
+              <div className="relative flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-white focus-within:border-[#1865F2] shadow-2xs gap-2">
+                <Link2 size={14} className="text-slate-400 shrink-0" />
+                <input
+                  type="url"
+                  value={form.tour360Url}
+                  onChange={(e) => onChange("tour360Url", e.target.value)}
+                  placeholder="Paste 360° Tour / Video URL (Matterport, Kuula, YouTube 360)"
+                  className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                />
+                {form.tour360Url && (
                   <button
                     type="button"
-                    onClick={onRemoveTour}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
-                    title="Remove 360 tour"
+                    onClick={() => onChange("tour360Url", "")}
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
+                    aria-label="Clear 360 tour URL"
                   >
-                    <Trash2 size={16} />
+                    <X size={14} />
                   </button>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-4 flex items-center gap-3 text-left">
+                <div className="w-9 h-9 rounded-lg bg-[#EAF2FF] text-[#1865F2] flex items-center justify-center shrink-0">
+                  <Sparkles size={18} />
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onTriggerTourUpload}
-                  className="w-full rounded-xl border-2 border-dashed border-slate-200 hover:border-blue-300 p-6 flex flex-col items-center justify-center text-center bg-slate-50/50 hover:bg-blue-50/30 transition-colors cursor-pointer"
-                >
-                  <Sparkles size={24} className="text-[#1865F2] mb-2" />
-                  <span className="text-xs font-bold text-slate-800">Upload 360° Tour</span>
-                  <span className="text-[10px] text-slate-400 mt-0.5">3D Interactive Tour file</span>
-                </button>
-              )}
+                <div className="min-w-0">
+                  <span className="block text-xs font-bold text-slate-800">
+                    {form.tour360Url.trim() ? "360° Tour Video URL Added" : "Video URL Mode Active"}
+                  </span>
+                  <span className="block text-[10px] text-slate-500 mt-0.5">
+                    {form.tour360Url.trim() ||
+                      "Use a 360° tour or walkthrough video URL above. Direct 360° file upload will be added later."}
+                  </span>
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -474,7 +502,7 @@ export function MediaStep({
                 if (uploadedBrochure?.url) {
                   window.open(uploadedBrochure.url, "_blank", "noopener,noreferrer");
                 } else {
-                  toast("Please upload a brochure PDF first", { icon: "ℹ️" });
+                  toast("Please upload a brochure PDF first");
                 }
               }}
               className="rounded-2xl border border-slate-200 p-4 flex items-center justify-center bg-white cursor-pointer hover:bg-slate-50 transition-colors"

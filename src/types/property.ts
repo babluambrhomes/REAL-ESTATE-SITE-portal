@@ -135,20 +135,25 @@ export interface PortalPropertyRecord {
   metaDescription?: string;
   metaKeywords?: string;
   featuredImage?: string;
-  images?: Array<{ id?: string; url?: string; isFeatured?: boolean } | string>;
+  coverImage?: string;
+  thumbnailUrl?: string;
+  seller?: { name?: string };
+  user?: { sellerProfile?: { displayName?: string; companyName?: string } };
+  organization?: { name?: string };
+  images?: Array<{ id?: string; url?: string; imageUrl?: string; tag?: string; isFeatured?: boolean } | string>;
   minPrice?: number | string;
   viewsCount?: number;
   likesCount?: number;
   variant?: Partial<CreatePropertyVariantInput> & {
     id?: string;
-    images?: Array<{ id?: string; url?: string; isFeatured?: boolean }>;
+    images?: Array<{ id?: string; url?: string; imageUrl?: string; tag?: string; isFeatured?: boolean }>;
     floorPlans?: Array<{ url?: string; title?: string }>;
     brochure?: string | null;
   };
   variants?: Array<
     Partial<CreatePropertyVariantInput> & {
       id?: string;
-      images?: Array<{ id?: string; url?: string; isFeatured?: boolean }>;
+      images?: Array<{ id?: string; url?: string; imageUrl?: string; tag?: string; isFeatured?: boolean }>;
       floorPlans?: Array<{ url?: string; title?: string }>;
       brochure?: string | null;
     }
@@ -202,6 +207,8 @@ export interface PropertyDraft {
   marketOutlook?: Record<string, string>;
   propertyHighlights?: string[];
   seoKeywords?: string[];
+  videoUrl?: string;
+  tour360Url?: string;
   currentStep?: number;
   savedAt?: string;
 }

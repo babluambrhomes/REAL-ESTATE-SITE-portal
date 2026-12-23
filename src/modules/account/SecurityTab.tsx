@@ -18,9 +18,9 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
+import { getApiErrorMessage } from "@/helpers";
 import { authApi } from "@/modules/auth/auth.api";
 import {
-  extractAccountApiError,
   loadAccountPreferences,
   saveAccountPreferences,
   type NotificationPreferences,
@@ -108,7 +108,7 @@ export function SecurityTab({
       setNewPassword("");
       setConfirmPassword("");
     } catch (err) {
-      toast.error(extractAccountApiError(err, "Could not update password."));
+      toast.error(getApiErrorMessage(err, "Could not update password."));
     } finally {
       setUpdatingPassword(false);
     }
@@ -451,9 +451,7 @@ export function SecurityTab({
                   <button
                     type="button"
                     onClick={() =>
-                      toast("Please contact Roofin support to confirm permanent account deletion.", {
-                        icon: "ℹ️",
-                      })
+                      toast("Please contact Roofin support to confirm permanent account deletion.")
                     }
                     className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                   >

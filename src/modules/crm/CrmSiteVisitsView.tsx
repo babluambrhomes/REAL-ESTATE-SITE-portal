@@ -158,10 +158,11 @@ export const PortalCrmSiteVisits = ({ onSelectLead }: PortalCrmSiteVisitsProps) 
         fetchNormalizedEnquiries().catch(() => ({ leads: [], stats: {} })),
       ]);
 
-      const rawVisits: ApiSiteVisit[] = Array.isArray(visitsRes?.data?.data)
-        ? visitsRes.data.data
+      const nestedVisits = visitsRes?.data?.data;
+      const rawVisits: ApiSiteVisit[] = Array.isArray(nestedVisits)
+        ? nestedVisits
         : Array.isArray(visitsRes?.data)
-          ? (visitsRes.data as unknown as ApiSiteVisit[])
+          ? visitsRes.data
           : [];
 
       const leadMap = new Map(enquiriesBundle.leads.map((l) => [l.id, l]));

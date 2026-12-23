@@ -14,10 +14,6 @@ const initialState: AuthState = {
   otpPurpose: null,
 };
 
-// ============================================================
-// Persistence Helpers
-// ============================================================
-
 const loadInitialState = (): AuthState => {
   if (typeof window === "undefined") return initialState;
   try {
@@ -64,10 +60,6 @@ const resetAuthState = (state: AuthState) => {
   Object.assign(state, initialState);
   removePersistedAuth();
 };
-
-// ============================================================
-// Slice
-// ============================================================
 
 const authSlice = createSlice({
   name: "auth",

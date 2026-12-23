@@ -5,10 +5,6 @@ import {
 } from "@/modules/property/property.helpers";
 import { LeadStatus } from "@/types";
 
-// ============================================================
-// Types & Constants
-// ============================================================
-
 export interface CrmLeadRow {
   id: string;
   no: string;
@@ -141,10 +137,6 @@ const PRIORITY_BADGE_MAP: Record<string, string> = {
   Medium: "bg-[#E0F2FE] text-[#0284C7] border-[#BAE6FD]",
 };
 
-// ============================================================
-// Badge & Formatting Helpers
-// ============================================================
-
 export const getLeadStatusBadgeClass = (status: string): string =>
   STATUS_BADGE_MAP[status] ?? "bg-slate-50 text-slate-700 border-slate-200";
 
@@ -187,10 +179,6 @@ export const resolveAssignee = (item: ApiEnquiry, comment: string): string => {
   const assignedMatch = /Assigned to:\s*([^\n\r|]+)/i.exec(comment);
   return assignedMatch?.[1]?.trim() || "Unassigned";
 };
-
-// ============================================================
-// Data Loaders & Mappers
-// ============================================================
 
 const loadFollowUpMap = async (): Promise<
   Map<string, { followUpTime: string; type: string }>
@@ -345,10 +333,6 @@ export const loadCrmLeadsFromApi = async (): Promise<{
     },
   };
 };
-
-// ============================================================
-// Filtering & Export Helpers
-// ============================================================
 
 const isSameDay = (a: Date, b: Date): boolean =>
   a.getFullYear() === b.getFullYear() &&

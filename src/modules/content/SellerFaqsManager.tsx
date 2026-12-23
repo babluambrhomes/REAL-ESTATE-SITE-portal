@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { sellerApi, type SellerFaq } from "@/modules/seller/seller.api";
+import { getApiErrorMessage as getFaqApiError } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 import {
@@ -28,16 +29,6 @@ function extractFaqList(res: unknown): SellerFaq[] {
     return payload.data;
   }
   return [];
-}
-
-function getFaqApiError(error: unknown, fallback: string): string {
-  const apiErr = error as {
-    response?: { data?: { message?: string | string[] } };
-    message?: string;
-  };
-  const msg = apiErr?.response?.data?.message;
-  if (Array.isArray(msg)) return msg.join(", ");
-  return msg || apiErr?.message || fallback;
 }
 
 const SUGGESTED_SELLER_FAQS = [

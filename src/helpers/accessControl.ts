@@ -289,7 +289,13 @@ export const NAV_PERMISSIONS: Record<string, string[]> = {
   properties: [ACTION_RULES["property.read"]],
   propertyCreate: [ACTION_RULES["property.create"]],
   drafts: [ACTION_RULES["property.read"]],
-  boost: [ACTION_RULES["property.publish"]],
+  boost: [
+    ACTION_RULES["property.publish"],
+    ACTION_RULES["subscription.read"],
+    ACTION_RULES["subscription.manage"],
+    ACTION_RULES["billing.read"],
+    ACTION_RULES["billing.manage"],
+  ],
   crm: [ACTION_RULES["lead.read"]],
   siteVisits: [ACTION_RULES["siteVisit.read"]],
   buyerQuestions: [ACTION_RULES["commonQuestion.read"], ACTION_RULES["buyerQuestion.read"]],
@@ -316,7 +322,16 @@ const ROUTE_RULES: RouteRule[] = [
   { prefix: "/property", anyOf: [ACTION_RULES["property.read"]] },
   { prefix: "/projects", anyOf: [ACTION_RULES["property.read"]] },
   { prefix: "/crm", anyOf: [ACTION_RULES["lead.read"]] },
-  { prefix: "/upgrade-plane", anyOf: [ACTION_RULES["property.publish"]] },
+  {
+    prefix: "/upgrade-plane",
+    anyOf: [
+      ACTION_RULES["property.publish"],
+      ACTION_RULES["subscription.read"],
+      ACTION_RULES["subscription.manage"],
+      ACTION_RULES["billing.read"],
+      ACTION_RULES["billing.manage"],
+    ],
+  },
   {
     prefix: "/team",
     anyOf: TEAM_ROUTE_PERMISSIONS,

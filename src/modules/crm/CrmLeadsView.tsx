@@ -80,7 +80,6 @@ export const PortalCrmLeads = ({
   const canReadLead = can("lead.read");
   const canUpdateLead = can("lead.update");
 
-  // --- Data loading ---
   const fetchLiveLeads = useCallback(async () => {
     try {
       const result = await loadCrmLeadsFromApi();
@@ -143,7 +142,6 @@ export const PortalCrmLeads = ({
     await fetchLiveLeads();
   };
 
-  // --- Filtered list ---
   const filteredLeads = filterCrmLeads(leads, { ...filters, activeTab });
 
   const updateFilter = <K extends keyof CrmLeadFilters>(key: K, value: CrmLeadFilters[K]) => {
@@ -159,7 +157,6 @@ export const PortalCrmLeads = ({
     toast.success("Filters cleared");
   };
 
-  // --- Lead mutations ---
   const handleUpdateStatus = async (leadId: string, newStatus: string) => {
     if (!canUpdateLead) return toast.error("You do not have permission to update leads.");
     const previousLeads = leads;
@@ -388,7 +385,7 @@ export const PortalCrmLeads = ({
               type="button"
               onClick={() => {
                 if (filteredLeads.length === 0) {
-                  toast("No leads to export", { icon: "ℹ️" });
+                  toast("No leads to export");
                   return;
                 }
                 toast.success("Exporting leads to CSV...");
@@ -407,7 +404,7 @@ export const PortalCrmLeads = ({
               onClick={() => {
                 const targetLead =
                   leads.find((l) => l.id === selectedLeads[0]) ?? filteredLeads[0] ?? leads[0];
-                if (!targetLead) return toast("Add or import a lead first.", { icon: "ℹ️" });
+                if (!targetLead) return toast("Add or import a lead first.");
                 setActiveLead(targetLead);
                 setNoteModalOpen(true);
               }}

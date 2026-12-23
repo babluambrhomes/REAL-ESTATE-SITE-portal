@@ -282,6 +282,8 @@ export function ReviewStep({
       <AmenitiesStep form={form} showMarketOutlook onChange={onChange} />
 
       <MediaStep
+        form={form}
+        onChange={onChange}
         uploadedPhotos={uploadedPhotos}
         selectedPhotoId={selectedPhotoId}
         uploadedVideo={uploadedVideo}

@@ -419,13 +419,3 @@ export function computeProfileCompletionPercent(form: AccountProfileForm): numbe
   const filled = checkpoints.filter(Boolean).length;
   return Math.round((filled / checkpoints.length) * 100);
 }
-
-export function extractAccountApiError(error: unknown, fallback: string): string {
-  const apiErr = error as {
-    response?: { data?: { message?: string | string[] } };
-    message?: string;
-  };
-  const msg = apiErr?.response?.data?.message;
-  if (Array.isArray(msg)) return msg.join(", ");
-  return msg || apiErr?.message || fallback;
-}
