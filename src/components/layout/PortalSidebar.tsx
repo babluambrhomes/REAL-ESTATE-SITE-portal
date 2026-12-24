@@ -660,10 +660,6 @@ export const PortalSidebar = ({
         collapsed ? "w-[76px]" : "w-[240px]"
       }`}
     >
-      {/* ============================================= */}
-      {/* BRAND + COLLAPSE */}
-      {/* ============================================= */}
-
       {collapsed ? (
         <div className="flex flex-col items-center gap-3 pt-4 pb-3">
           <button
@@ -688,7 +684,7 @@ export const PortalSidebar = ({
               alt="Roofin"
               width={30}
               height={30}
-              className="object-contain"
+              className="h-7 w-auto object-contain"
               priority
             />
           </Link>
@@ -705,7 +701,7 @@ export const PortalSidebar = ({
               alt="Roofin"
               width={124}
               height={32}
-              className="object-contain object-left"
+              className="h-8 w-auto object-contain object-left"
               priority
             />
           </Link>
@@ -724,17 +720,9 @@ export const PortalSidebar = ({
         </div>
       )}
 
-      {/* ============================================= */}
-      {/* DYNAMIC NAVIGATION */}
-      {/* ============================================= */}
-
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-1 no-scrollbar">
         {renderMenu(menuItems)}
       </div>
-
-      {/* ============================================= */}
-      {/* BOTTOM AREA */}
-      {/* ============================================= */}
 
       <div className="p-3 border-t border-white/15 space-y-2 shrink-0">
         {/* UPGRADE CARD */}

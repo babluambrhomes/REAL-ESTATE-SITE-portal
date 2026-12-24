@@ -296,9 +296,6 @@ export function SellerBlogPostsManager({
     }
   };
 
-  /* -------------------------------------------------------------------------
-     1. CREATE / EDIT BLOG WORKSPACE (Figma Screenshot 8 1:1)
-     ------------------------------------------------------------------------- */
   if (effectiveMode === "create" || effectiveMode === "edit") {
     const activePostForEdit =
       editingPost ?? (effectiveMode === "edit" ? posts[0] ?? null : null);
@@ -765,9 +762,6 @@ export function SellerBlogPostsManager({
     );
   }
 
-  /* -------------------------------------------------------------------------
-     2. BLOG DETAILS VIEW (Figma Screenshot bea780a8.jpg 1:1)
-     ------------------------------------------------------------------------- */
   if (effectiveMode === "details") {
     const detailPost = selectedDetailPost ?? posts[0] ?? null;
     const detailImg =
@@ -944,9 +938,6 @@ export function SellerBlogPostsManager({
     );
   }
 
-  /* -------------------------------------------------------------------------
-     3. BLOGS LIST / DRAFTS LIST (Figma Screenshot 72ca91d9.jpg 1:1)
-     ------------------------------------------------------------------------- */
   const filteredPosts = posts.filter((post) => {
     const activeStatus = effectiveMode === "drafts" ? BlogStatus.DRAFT : statusFilter;
     const matchesStatus = activeStatus === "ALL" || post.status === activeStatus;

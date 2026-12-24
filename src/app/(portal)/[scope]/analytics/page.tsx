@@ -1,15 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Building2, CheckCircle2, Calendar, Phone, Loader2 } from "lucide-react";
+import { Building2, Calendar, CheckCircle2, Loader2, Phone } from "lucide-react";
+import { usePermissions } from "@/helpers/usePermissions";
+import { crmApi } from "@/modules/crm/crm.api";
 import { useDashboardSummary } from "@/modules/dashboard/dashboard.hooks";
 import { isPropertyLive } from "@/modules/property/property.helpers";
 import { useMyProperties } from "@/modules/property/property.hooks";
-import { crmApi } from "@/modules/crm/crm.api";
-import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 
-export default function PortalAnalyticsView() {
+export default function AnalyticsPage() {
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const workspaceId = useAppSelector((s) => s.workspace.selectedWorkspaceId);
   const { can } = usePermissions();

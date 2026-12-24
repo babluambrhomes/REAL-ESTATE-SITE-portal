@@ -3,10 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  Download,
-} from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
 import { PageLoader } from "@/components/ui/PageLoader";
@@ -14,9 +11,9 @@ import { getApiErrorMessage } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useDashboardSummary } from "@/modules/dashboard/dashboard.hooks";
 import { sellerApi, type SellerProfile } from "@/modules/seller/seller.api";
-import { extractUserFromProfileResponse, userApi } from "@/modules/account/user.api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { updateUser } from "@/store/auth.slice";
+import { extractUserFromProfileResponse, userApi } from "@/modules/account/user.api";
 import {
   ACCOUNT_STEPPER,
   buildInitialAccountForm,
@@ -32,10 +29,10 @@ import {
 import { BusinessInfoTab } from "@/modules/account/BusinessInfoTab";
 import { MyProfileOverviewTab } from "@/modules/account/MyProfileOverviewTab";
 import { PersonalInfoTab } from "@/modules/account/PersonalInfoTab";
+import { ProfileCompletedView } from "@/modules/account/ProfileCompletedView";
 import { PublicProfileTab } from "@/modules/account/PublicProfileTab";
 import { SecurityTab } from "@/modules/account/SecurityTab";
 import { VerificationTab } from "@/modules/account/VerificationTab";
-import { ProfileCompletedView } from "@/modules/account/ProfileCompletedView";
 
 interface AccountWorkspaceProps {
   initialTab: AccountTabId;
@@ -64,7 +61,6 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
   const [form, setForm] = useState<AccountProfileForm>(() => initialForm);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Hydrate freshly fetched server values into untouched fields without remounting/losing activeTab.
   useEffect(() => {
     setForm((prev) => {
       const next = { ...prev };
@@ -326,7 +322,6 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
 
   return (
     <div className="space-y-6 font-jakarta pb-12 antialiased">
-      {/* Header Banner */}
       <div className="rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="border-l-[3.5px] border-[#1865F2] pl-3.5 space-y-0.5">
           <h1 className="text-lg sm:text-[20px] font-bold text-[#0B132B] leading-tight">
@@ -376,7 +371,6 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
         </div>
       </div>
 
-      {/* Stepper Tabs */}
       <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 sm:p-4 shadow-2xs flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
         {ACCOUNT_STEPPER.map((item) => {
           const isActive = activeTab === item.id;
@@ -414,7 +408,6 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
         })}
       </div>
 
-      {/* Active Tab Content */}
       {showCompletionSummary ? (
         <ProfileCompletedView
           variant="stepper"
@@ -586,7 +579,7 @@ function AccountSettingsInner() {
   );
 }
 
-export default function AccountSettings() {
+export default function AccountPage() {
   return (
     <Suspense fallback={<PageLoader label="Loading account settings..." />}>
       <AccountSettingsInner />

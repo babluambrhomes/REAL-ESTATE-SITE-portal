@@ -25,11 +25,11 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useAppSelector } from "@/store/hooks";
-import { usePermissions } from "@/helpers/usePermissions";
 import toast from "react-hot-toast";
+import { usePermissions } from "@/helpers/usePermissions";
+import { useAppSelector } from "@/store/hooks";
 
-export interface TicketMessage {
+interface TicketMessage {
   id: string;
   sender: "user" | "support" | "system";
   senderName: string;
@@ -38,7 +38,7 @@ export interface TicketMessage {
   attachment?: string;
 }
 
-export interface SupportTicket {
+interface SupportTicket {
   id: string;
   subject: string;
   category: string;
@@ -49,7 +49,7 @@ export interface SupportTicket {
   messages: TicketMessage[];
 }
 
-export const POPULAR_ARTICLES = [
+const POPULAR_ARTICLES = [
   {
     title: "How to post a property on Roofin",
     answer:
@@ -77,9 +77,9 @@ export const POPULAR_ARTICLES = [
   },
 ];
 
-export const SUPPORT_STORAGE_KEY_PREFIX = "roofin_support_tickets_v1";
+const SUPPORT_STORAGE_KEY_PREFIX = "roofin_support_tickets_v1";
 
-export function loadSupportTickets(key: string): SupportTicket[] {
+function loadSupportTickets(key: string): SupportTicket[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(key);
@@ -91,7 +91,7 @@ export function loadSupportTickets(key: string): SupportTicket[] {
   }
 }
 
-export function saveSupportTickets(key: string, tickets: SupportTicket[]): void {
+function saveSupportTickets(key: string, tickets: SupportTicket[]): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(key, JSON.stringify(tickets));
@@ -99,7 +99,6 @@ export function saveSupportTickets(key: string, tickets: SupportTicket[]): void 
     // Ignore storage quota issues
   }
 }
-
 
 const HELP_TOPICS = [
   {
@@ -160,7 +159,7 @@ const HELP_TOPICS = [
   },
 ];
 
-export default function HelpSupportPageView() {
+export default function HelpSupportPage() {
   const user = useAppSelector((s) => s.auth.user);
   const { workspace } = usePermissions();
 
@@ -178,7 +177,6 @@ export default function HelpSupportPageView() {
   const [expandedArticle, setExpandedArticle] = useState<string | null>(null);
   const [rangeDays, setRangeDays] = useState(30);
 
-  // Support Modal State
   const [modalOpen, setModalOpen] = useState(false);
   const [reqName, setReqName] = useState(fullName);
   const [reqEmail, setReqEmail] = useState(userEmail);
@@ -186,7 +184,6 @@ export default function HelpSupportPageView() {
   const [reqCategory, setReqCategory] = useState("Lead / Property Enquiry");
   const [reqMessage, setReqMessage] = useState("");
 
-  // Ticket Reply State
   const [replyText, setReplyText] = useState("");
   const [replyFileName, setReplyFileName] = useState("");
   const replyFileRef = useRef<HTMLInputElement>(null);
@@ -320,9 +317,6 @@ export default function HelpSupportPageView() {
     URL.revokeObjectURL(url);
   };
 
-  /* -------------------------------------------------------------------------
-     VIEW 2: RAISED SUPPORT REQUEST DETAIL (Figma Screenshot 4 1:1)
-     ------------------------------------------------------------------------- */
   if (activeTicket) {
     const initials =
       fullName
@@ -334,7 +328,6 @@ export default function HelpSupportPageView() {
 
     return (
       <div className="space-y-4 font-jakarta pb-10">
-        {/* Header */}
         <div className="bg-white rounded-2xl border border-slate-100 px-6 py-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-[22px] font-bold text-[#0B132B]">
@@ -364,7 +357,6 @@ export default function HelpSupportPageView() {
           </div>
         </div>
 
-        {/* Ticket Summary Bar */}
         <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] grid grid-cols-2 sm:grid-cols-6 gap-4 items-center text-[12px]">
           <div className="flex items-center gap-3">
             <span className="w-10 h-10 rounded-full bg-[#EAF1FF] text-[#1865F2] flex items-center justify-center shrink-0">
@@ -398,9 +390,7 @@ export default function HelpSupportPageView() {
           </div>
         </div>
 
-        {/* Main 2 Columns */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* Left: Conversation + Reply */}
           <div className="lg:col-span-8 space-y-4">
             <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-4">
               <div className="flex items-center gap-3">
@@ -456,7 +446,6 @@ export default function HelpSupportPageView() {
               </div>
             </div>
 
-            {/* Reply To Support Team */}
             <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3">
               <h3 className="text-[14px] font-bold text-[#0B132B]">
                 Reply To Support Team
@@ -511,9 +500,7 @@ export default function HelpSupportPageView() {
             </div>
           </div>
 
-          {/* Right Sidebar Cards */}
           <div className="lg:col-span-4 space-y-4">
-            {/* Support Details */}
             <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-4">
               <div className="flex items-center gap-3">
                 <span className="w-10 h-10 rounded-full bg-[#EAF1FF] text-[#1865F2] flex items-center justify-center shrink-0">
@@ -554,7 +541,6 @@ export default function HelpSupportPageView() {
               </div>
             </div>
 
-            {/* Quick Actions */}
             <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3">
               <h3 className="text-[14px] font-bold text-[#0B132B]">Quick Actions</h3>
               <div className="grid grid-cols-2 gap-2.5">
@@ -588,7 +574,6 @@ export default function HelpSupportPageView() {
               </div>
             </div>
 
-            {/* Activity Timeline */}
             <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3.5">
               <h3 className="text-[14px] font-bold text-[#0B132B]">Activity Timeline</h3>
               <div className="space-y-3 text-[11px]">
@@ -651,12 +636,8 @@ export default function HelpSupportPageView() {
     );
   }
 
-  /* -------------------------------------------------------------------------
-     VIEW 1: MAIN HELP & SUPPORT HUB (Figma Screenshot 2 & 3 Modal)
-     ------------------------------------------------------------------------- */
   return (
     <div className="space-y-4 font-jakarta pb-10">
-      {/* Header Banner */}
       <div className="bg-white rounded-2xl border border-slate-100 px-6 py-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-[22px] font-bold text-[#0B132B]">Help &amp; Support</h1>
@@ -690,7 +671,6 @@ export default function HelpSupportPageView() {
         </div>
       </div>
 
-      {/* Hero Search Card */}
       <div className="relative rounded-2xl bg-gradient-to-r from-[#EEF4FF] via-[#F4F8FF] to-[#E6F0FF] border border-[#E0EAFF] p-6 sm:px-8 overflow-hidden grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
         <div className="lg:col-span-7 space-y-3 z-10">
           <h2 className="text-[22px] sm:text-[26px] font-bold text-[#0B132B] leading-tight">
@@ -720,12 +700,11 @@ export default function HelpSupportPageView() {
             alt="Roofin Support"
             width={220}
             height={145}
-            className="object-contain object-bottom"
+            className="h-36 w-auto object-contain object-bottom"
           />
         </div>
       </div>
 
-      {/* 4 Contact Action Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <button
           type="button"
@@ -792,7 +771,6 @@ export default function HelpSupportPageView() {
         </a>
       </div>
 
-      {/* Help Topics + Popular Articles */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-4">
           <div>
@@ -846,9 +824,7 @@ export default function HelpSupportPageView() {
                 <div key={art.title} className="py-2.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setExpandedArticle(isOpen ? null : art.title)
-                    }
+                    onClick={() => setExpandedArticle(isOpen ? null : art.title)}
                     className="w-full flex items-center justify-between gap-2 text-left text-[11.5px] font-medium text-[#0B132B] hover:text-[#1865F2] cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2 min-w-0">
@@ -874,7 +850,6 @@ export default function HelpSupportPageView() {
         </div>
       </div>
 
-      {/* My Support Requests Table */}
       <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -953,7 +928,6 @@ export default function HelpSupportPageView() {
         </div>
       </div>
 
-      {/* Support Request Form Modal (Figma Screenshot 3 1:1) */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 font-jakarta">
           <div className="w-full max-w-[420px] rounded-2xl bg-white border border-slate-100 shadow-2xl p-6 space-y-4">

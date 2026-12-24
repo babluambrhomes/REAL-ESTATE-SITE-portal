@@ -23,13 +23,11 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
+import { getApiErrorMessage } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
-import {
-  organizationApi,
-  type OrganizationDetail,
-} from "@/modules/organization/organization.api";
+import { organizationApi, type OrganizationDetail } from "@/modules/organization/organization.api";
 
-export interface OrgRole {
+interface OrgRole {
   id: string;
   name?: string;
   roleName?: string;
@@ -37,7 +35,7 @@ export interface OrgRole {
   permissions?: string[];
 }
 
-export interface OrgMember {
+interface OrgMember {
   id: string;
   email?: string;
   status?: string;
@@ -53,7 +51,7 @@ export interface OrgMember {
   role?: OrgRole;
 }
 
-export interface OrgInvitation {
+interface OrgInvitation {
   id: string;
   email?: string;
   status?: string;
@@ -61,7 +59,7 @@ export interface OrgInvitation {
   role?: OrgRole;
 }
 
-export function extractList<T>(res: unknown): T[] {
+function extractOrgList<T>(res: unknown): T[] {
   const obj = res as { data?: T[] | { data?: T[] } };
   if (Array.isArray(obj?.data)) return obj.data;
   if (obj?.data && !Array.isArray(obj.data) && Array.isArray(obj.data.data)) {
@@ -70,18 +68,7 @@ export function extractList<T>(res: unknown): T[] {
   return [];
 }
 
-export function extractError(error: unknown, fallback: string): string {
-  const apiErr = error as {
-    response?: { data?: { message?: string | string[] } };
-    message?: string;
-  };
-  const msg = apiErr?.response?.data?.message;
-  if (Array.isArray(msg)) return msg.join(", ");
-  return msg || apiErr?.message || fallback;
-}
-
-
-function TeamPageContent() {
+function TeamManagementContent() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { can, isOrganization, organizationId, workspace } = usePermissions();
@@ -135,7 +122,7 @@ function TeamPageContent() {
     queryFn: async () => {
       try {
         const res = await organizationApi.listMembers(organizationId!);
-        return extractList<OrgMember>(res);
+        return extractOrgList<OrgMember>(res);
       } catch {
         return [];
       }
@@ -148,7 +135,7 @@ function TeamPageContent() {
     queryFn: async () => {
       try {
         const res = await organizationApi.listRoles(organizationId!);
-        return extractList<OrgRole>(res);
+        return extractOrgList<OrgRole>(res);
       } catch {
         return [];
       }
@@ -161,7 +148,7 @@ function TeamPageContent() {
     queryFn: async () => {
       try {
         const res = await organizationApi.listInvitations(organizationId!);
-        return extractList<OrgInvitation>(res);
+        return extractOrgList<OrgInvitation>(res);
       } catch {
         return [];
       }
@@ -214,7 +201,7 @@ function TeamPageContent() {
       setOrgModalOpen(false);
       await handleRefreshAll();
     } catch (error) {
-      toast.error(extractError(error, "Could not update organization profile."));
+      toast.error(getApiErrorMessage(error, "Could not update organization profile."));
     } finally {
       setSavingOrg(false);
     }
@@ -249,7 +236,7 @@ function TeamPageContent() {
       await handleRefreshAll();
     } catch (error) {
       toast.error(
-        extractError(error, editingRole ? "Could not update role." : "Could not create role.")
+        getApiErrorMessage(error, editingRole ? "Could not update role." : "Could not create role.")
       );
     } finally {
       setSavingRole(false);
@@ -264,7 +251,7 @@ function TeamPageContent() {
       toast.success("Role deleted.");
       await handleRefreshAll();
     } catch (error) {
-      toast.error(extractError(error, "Could not delete role."));
+      toast.error(getApiErrorMessage(error, "Could not delete role."));
     }
   };
 
@@ -276,7 +263,7 @@ function TeamPageContent() {
       setEditingMember(null);
       await handleRefreshAll();
     } catch (error) {
-      toast.error(extractError(error, "Could not update member role."));
+      toast.error(getApiErrorMessage(error, "Could not update member role."));
     }
   };
 
@@ -288,7 +275,7 @@ function TeamPageContent() {
       toast.success("Member removed.");
       await handleRefreshAll();
     } catch (error) {
-      toast.error(extractError(error, "Could not remove member."));
+      toast.error(getApiErrorMessage(error, "Could not remove member."));
     }
   };
 
@@ -321,7 +308,7 @@ function TeamPageContent() {
       setInviteModalOpen(false);
       await handleRefreshAll();
     } catch (error) {
-      toast.error(extractError(error, "Could not send invitation."));
+      toast.error(getApiErrorMessage(error, "Could not send invitation."));
     } finally {
       setSubmitting(false);
     }
@@ -334,7 +321,7 @@ function TeamPageContent() {
       toast.success("Invitation cancelled.");
       await handleRefreshAll();
     } catch (error) {
-      toast.error(extractError(error, "Could not cancel invitation."));
+      toast.error(getApiErrorMessage(error, "Could not cancel invitation."));
     }
   };
 
@@ -366,7 +353,6 @@ function TeamPageContent() {
 
   return (
     <div className="space-y-4 font-jakarta pb-10">
-      {/* Header Banner */}
       <div className="bg-white rounded-2xl border border-slate-100 px-6 py-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-[22px] font-bold text-[#0B132B] tracking-tight">
@@ -413,7 +399,6 @@ function TeamPageContent() {
         </div>
       </div>
 
-      {/* 3 KPI Stat Cards (Figma 1:1) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-[#EAF1FF] text-[#1865F2] flex items-center justify-center shrink-0">
@@ -467,7 +452,6 @@ function TeamPageContent() {
         </div>
       </div>
 
-      {/* Tab Strip + Add Member Button */}
       <div className="bg-white rounded-2xl border border-slate-100 px-4 py-3 shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-50 border border-slate-100">
           <button
@@ -533,7 +517,6 @@ function TeamPageContent() {
         </div>
       </div>
 
-      {/* Main Content + Access Limit & Rules Sidebar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-9 bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-4">
           {activeTab === "assigned" && (
@@ -587,13 +570,15 @@ function TeamPageContent() {
                           .join(" ");
                         const display =
                           fullName || member.user?.email || member.email || "Team Member";
-                        const initials = display
-                          .split(" ")
-                          .filter(Boolean)
-                          .slice(0, 2)
-                          .map((p) => p[0]?.toUpperCase() ?? "")
-                          .join("") || "M";
-                        const contact = member.user?.phone || member.user?.email || member.email || "—";
+                        const initials =
+                          display
+                            .split(" ")
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .map((p) => p[0]?.toUpperCase() ?? "")
+                            .join("") || "M";
+                        const contact =
+                          member.user?.phone || member.user?.email || member.email || "—";
                         const roleName = member.role?.roleName || member.role?.name || "Member";
                         const addedLabel = member.createdAt
                           ? new Date(member.createdAt).toLocaleDateString("en-IN", {
@@ -750,7 +735,7 @@ function TeamPageContent() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-[16px] font-bold text-[#0B132B]">
-                    Organization Roles & Permissions ({roles.length})
+                    Organization Roles &amp; Permissions ({roles.length})
                   </h2>
                   <p className="text-[11px] text-slate-400">
                     Define role-based access control for properties, CRM, and reports.
@@ -840,11 +825,10 @@ function TeamPageContent() {
           )}
         </div>
 
-        {/* Right Card: Access Limit & Rules */}
         <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-100 p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-4">
           <div className="px-3 py-2.5 rounded-xl bg-[#F4F8FF] text-[12.5px] font-bold text-[#0B132B] flex items-center gap-2">
             <Users size={15} className="text-[#1865F2]" />
-            <span>Access Limit & Rules</span>
+            <span>Access Limit &amp; Rules</span>
           </div>
 
           <ul className="space-y-3.5 text-[11.5px] font-medium text-[#0B132B]">
@@ -865,7 +849,6 @@ function TeamPageContent() {
         </div>
       </div>
 
-      {/* Bottom Banner: Need A Larger Team? */}
       <div className="rounded-2xl bg-[#F4F8FF] border border-[#E4EDFF] px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <span className="w-10 h-10 rounded-xl bg-[#DCEAFE] text-[#1865F2] flex items-center justify-center shrink-0">
@@ -897,7 +880,6 @@ function TeamPageContent() {
         </div>
       </div>
 
-      {/* Add / Invite Member Modal */}
       {inviteModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-4">
@@ -970,7 +952,6 @@ function TeamPageContent() {
         </div>
       )}
 
-      {/* Edit Member Role Modal */}
       {editingMember && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
@@ -1017,7 +998,6 @@ function TeamPageContent() {
         </div>
       )}
 
-      {/* Edit Organization Modal */}
       {orgModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
@@ -1106,7 +1086,6 @@ function TeamPageContent() {
         </div>
       )}
 
-      {/* Create / Edit Role Modal */}
       {roleModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
@@ -1189,5 +1168,5 @@ export default function TeamPage() {
   if (params?.scope !== "organization") {
     return null;
   }
-  return <TeamPageContent />;
+  return <TeamManagementContent />;
 }

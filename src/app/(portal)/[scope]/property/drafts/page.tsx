@@ -3,11 +3,12 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { FileText, ArrowRight, Trash2, Clock, PlusCircle } from "lucide-react";
+import { ArrowRight, Clock, FileText, PlusCircle, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { usePermissions } from "@/helpers/usePermissions";
+import type { PortalPropertyRecord, PropertyDraft } from "@/types";
 import {
   PROPERTY_DRAFT_EVENT,
   PROPERTY_DRAFTS_STORAGE_KEY,
@@ -15,7 +16,6 @@ import {
   getSavedPropertyDrafts,
 } from "@/modules/property/property.helpers";
 import { useMyProperties, usePropertyMutations } from "@/modules/property/property.hooks";
-import type { PortalPropertyRecord, PropertyDraft } from "@/types";
 
 function subscribeDraftStore(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -34,7 +34,7 @@ function getDraftSnapshot(): string {
   }
 }
 
-export default function PortalDraft() {
+export default function PropertyDraftsPage() {
   const pathname = usePathname();
   const { userScope } = usePermissions();
   const rawDrafts = useSyncExternalStore(subscribeDraftStore, getDraftSnapshot, () => "[]");
@@ -42,9 +42,7 @@ export default function PortalDraft() {
   const { deleteProperty } = usePropertyMutations();
 
   const dbDrafts = useMemo<PortalPropertyRecord[]>(() => {
-    return myProperties.filter(
-      (p) => p.propertyStatus?.toUpperCase() === "DRAFT"
-    );
+    return myProperties.filter((p) => p.propertyStatus?.toUpperCase() === "DRAFT");
   }, [myProperties]);
 
   const localDrafts = useMemo<PropertyDraft[]>(() => {
@@ -76,7 +74,6 @@ export default function PortalDraft() {
 
   return (
     <div className="space-y-6 font-jakarta">
-      {/* Header */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-[20px] font-bold text-[#0B132B]">

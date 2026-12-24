@@ -5,33 +5,33 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Eye,
-  MapPin,
+  Building2,
   CheckCircle,
   ChevronRight,
-  Layers,
+  Eye,
   FileText,
-  Radio,
   IndianRupee,
+  Layers,
   Loader2,
-  Building2,
+  MapPin,
+  Radio,
 } from "lucide-react";
 import {
-  ResponsiveContainer,
-  AreaChart,
   Area,
+  AreaChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  Tooltip,
 } from "recharts";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { usePermissions } from "@/helpers/usePermissions";
-import { useMyProperties } from "@/modules/property/property.hooks";
-import { isPropertyLive } from "@/modules/property/property.helpers";
 import { crmApi, type ApiEnquiry, type ApiSiteVisit } from "@/modules/crm/crm.api";
 import { useAppSelector } from "@/store/hooks";
+import { isPropertyLive } from "@/modules/property/property.helpers";
+import { useMyProperties } from "@/modules/property/property.hooks";
 
-export default function PortalPerformanceDiagnosis() {
+export default function PropertyPerformanceDiagnosisPage() {
   const pathname = usePathname();
   const { userScope, can } = usePermissions();
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
@@ -74,14 +74,14 @@ export default function PortalPerformanceDiagnosis() {
       const enquiries: ApiEnquiry[] = Array.isArray(enqPayload)
         ? enqPayload
         : Array.isArray(enqPayload?.data)
-        ? enqPayload.data
-        : [];
+          ? enqPayload.data
+          : [];
       const visitPayload = visitRes.status === "fulfilled" ? visitRes.value?.data : null;
       const visits: ApiSiteVisit[] = Array.isArray(visitPayload)
         ? visitPayload
         : Array.isArray(visitPayload?.data)
-        ? visitPayload.data
-        : [];
+          ? visitPayload.data
+          : [];
       return { enquiries, visits };
     },
   });
@@ -272,7 +272,6 @@ export default function PortalPerformanceDiagnosis() {
 
   return (
     <div className="space-y-6 font-jakarta pb-12 antialiased">
-      {/* 1. Header with Breadcrumb & Health Score link */}
       <div className="space-y-1.5">
         <div className="flex items-center gap-1.5 text-xs text-slate-400 font-normal">
           <Link
@@ -321,7 +320,6 @@ export default function PortalPerformanceDiagnosis() {
         </div>
       </div>
 
-      {/* 2. 5 Top KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-[#EAF2FF] flex items-center justify-center shrink-0 text-[#1865F2]">
@@ -386,7 +384,6 @@ export default function PortalPerformanceDiagnosis() {
         </div>
       </div>
 
-      {/* 3. Conversion Funnel + Activities Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-5 space-y-4 flex flex-col justify-between">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs space-y-4">
@@ -538,7 +535,6 @@ export default function PortalPerformanceDiagnosis() {
         </div>
       </div>
 
-      {/* 4. Diagnostic Recommendations */}
       <div className="space-y-3">
         <h3 className="text-base font-bold text-[#0B132B]">
           Key Optimization Opportunities ({metrics.issues.length})

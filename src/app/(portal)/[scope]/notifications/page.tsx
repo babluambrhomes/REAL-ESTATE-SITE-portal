@@ -15,22 +15,22 @@ import {
   User,
   Users,
 } from "lucide-react";
+import toast from "react-hot-toast";
+import { usePermissions } from "@/helpers/usePermissions";
 import {
   crmApi,
   type ApiCommonQuestion,
   type ApiEnquiry,
   type ApiFollowUp,
 } from "@/modules/crm/crm.api";
-import { useMyProperties } from "@/modules/property/property.hooks";
 import { resolvePropertyImageUrl } from "@/modules/property/property.helpers";
-import { usePermissions } from "@/helpers/usePermissions";
+import { useMyProperties } from "@/modules/property/property.hooks";
 import { useAppSelector } from "@/store/hooks";
 import {
   loadAccountPreferences,
   saveAccountPreferences,
   type NotificationPreferences,
 } from "@/modules/account/account.helpers";
-import toast from "react-hot-toast";
 
 type NotificationCategory = "all" | "leads" | "properties" | "site-visits" | "reviews";
 
@@ -47,7 +47,7 @@ interface PortalAlertItem {
   href: string;
 }
 
-export default function NotificationsPageView() {
+export default function NotificationsPage() {
   const router = useRouter();
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const { can, canAny, userScope } = usePermissions();
@@ -119,7 +119,7 @@ export default function NotificationsPageView() {
           : category === "reviews"
             ? "Buyer Feedback Received"
             : "New Property Lead",
-        badge: e.status === "NEW" ? "Hot Lead 🔥" : undefined,
+        badge: e.status === "NEW" ? "Hot Lead" : undefined,
         subtitle: `${e.name} enquired about ${e.property?.title || "your property"}${
           e.property?.city ? ` in ${e.property.city}` : ""
         }.`,
@@ -166,7 +166,7 @@ export default function NotificationsPageView() {
         subtitle: `"${p.title}" is ${propStatus} in ${p.city || "your market"}.`,
         timeLabel: "Listed",
         unread: false,
-        href: `${scopePrefix}/property/${p.id}/preview`,
+        href: `${scopePrefix}/property/preview/${p.id}`,
       });
     });
 
@@ -261,7 +261,6 @@ export default function NotificationsPageView() {
 
   return (
     <div className="space-y-4 font-jakarta pb-10">
-      {/* Page Title */}
       <div className="bg-white rounded-2xl border border-slate-100 px-6 py-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
         <h1 className="text-[22px] font-bold text-[#0B132B]">Notifications</h1>
         <p className="text-[12px] text-slate-500 mt-0.5">
@@ -269,7 +268,6 @@ export default function NotificationsPageView() {
         </p>
       </div>
 
-      {/* Category Filter Pills */}
       <div className="flex flex-wrap items-center gap-2.5">
         {(
           [
@@ -298,11 +296,8 @@ export default function NotificationsPageView() {
         })}
       </div>
 
-      {/* 2-Column Main Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left Feed Column */}
         <div className="lg:col-span-8 space-y-4">
-          {/* Today */}
           <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3">
             <h2 className="text-[15px] font-bold text-[#0B132B]">Today</h2>
 
@@ -355,6 +350,7 @@ export default function NotificationsPageView() {
                               src={item.thumb}
                               alt="Property"
                               fill
+                              sizes="64px"
                               unoptimized
                               className="object-cover"
                             />
@@ -374,7 +370,6 @@ export default function NotificationsPageView() {
             )}
           </div>
 
-          {/* Yesterday */}
           <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3">
             <h2 className="text-[15px] font-bold text-[#0B132B]">Earlier / Yesterday</h2>
 
@@ -413,9 +408,7 @@ export default function NotificationsPageView() {
           </div>
         </div>
 
-        {/* Right Summary & Preferences Column */}
         <div className="lg:col-span-4 space-y-4">
-          {/* Stay Updated Card */}
           <div className="rounded-2xl bg-[#EEF4FF] border border-[#DCE7FF] p-6 text-center space-y-2.5">
             <div className="w-12 h-12 rounded-full bg-[#1865F2] text-white flex items-center justify-center mx-auto shadow-md">
               <Bell size={22} />
@@ -426,7 +419,6 @@ export default function NotificationsPageView() {
             </p>
           </div>
 
-          {/* Notification Summary */}
           <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3">
             <div>
               <h3 className="text-[14px] font-bold text-[#0B132B]">
@@ -455,7 +447,6 @@ export default function NotificationsPageView() {
             </div>
           </div>
 
-          {/* Notification Preferences */}
           <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3">
             <div>
               <h3 className="text-[14px] font-bold text-[#0B132B]">

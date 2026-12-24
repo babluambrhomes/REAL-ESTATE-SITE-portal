@@ -7,12 +7,15 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { Building2, ChevronRight, Eye, Loader2 } from "lucide-react";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { usePermissions } from "@/helpers/usePermissions";
-import { isPropertyLive, resolvePropertyImageUrl } from "@/modules/property/property.helpers";
-import { useMyProperties } from "@/modules/property/property.hooks";
 import { useDashboardSummary } from "@/modules/dashboard/dashboard.hooks";
-import { formatPriceInr } from "@/modules/property/property.helpers";
+import {
+  formatPriceInr,
+  isPropertyLive,
+  resolvePropertyImageUrl,
+} from "@/modules/property/property.helpers";
+import { useMyProperties } from "@/modules/property/property.hooks";
 
-export default function PortalHealthScore() {
+export default function PropertyHealthScorePage() {
   const router = useRouter();
   const pathname = usePathname();
   const { userScope } = usePermissions();
@@ -127,11 +130,12 @@ export default function PortalHealthScore() {
       activeProperty.minPrice !== undefined && activeProperty.minPrice !== null
         ? Number(activeProperty.minPrice)
         : firstVariant?.price
-        ? Number(firstVariant.price)
-        : NaN;
-    const startingPrice = !Number.isNaN(minPriceNum) && minPriceNum > 0
-      ? formatPriceInr(minPriceNum)
-      : "Not set";
+          ? Number(firstVariant.price)
+          : NaN;
+    const startingPrice =
+      !Number.isNaN(minPriceNum) && minPriceNum > 0
+        ? formatPriceInr(minPriceNum)
+        : "Not set";
 
     const areaVal = firstVariant?.totalArea;
     const areaText = areaVal ? `${areaVal} Sq. Ft` : "Not set";
@@ -240,7 +244,6 @@ export default function PortalHealthScore() {
 
   return (
     <div className="space-y-6 font-jakarta pb-12 antialiased">
-      {/* 1. Breadcrumb & Page Header */}
       <div className="space-y-1.5">
         <div className="flex items-center gap-1.5 text-xs text-slate-400 font-normal">
           <Link
@@ -289,15 +292,14 @@ export default function PortalHealthScore() {
         </div>
       </div>
 
-      {/* 2. Top Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Card: Property Overview */}
         <div className="lg:col-span-7 rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col md:flex-row gap-5">
           <div className="relative w-full md:w-56 h-48 md:h-auto min-h-[190px] rounded-xl overflow-hidden shrink-0 border border-slate-100 bg-slate-100">
             <Image
               src={metrics.primaryImage}
               alt={activeProperty.title}
               fill
+              sizes="(max-width: 768px) 100vw, 224px"
               className="object-cover"
               unoptimized
             />
@@ -343,7 +345,7 @@ export default function PortalHealthScore() {
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 pt-1 text-xs">
               <div className="flex items-center gap-2.5">
-                <Image src="/icon/health-score/Group (6).png" alt="Price" width={32} height={32} className="object-contain shrink-0" />
+                <Image src="/icon/health-score/Group (6).png" alt="Price" width={32} height={32} className="h-8 w-auto object-contain shrink-0" />
                 <div className="min-w-0">
                   <span className="font-bold text-slate-800 block text-[13px] leading-tight truncate">
                     {metrics.startingPrice}
@@ -353,7 +355,7 @@ export default function PortalHealthScore() {
               </div>
 
               <div className="flex items-center gap-2.5">
-                <Image src="/icon/health-score/Group 1686560439.png" alt="Area" width={32} height={32} className="object-contain shrink-0" />
+                <Image src="/icon/health-score/Group 1686560439.png" alt="Area" width={32} height={32} className="h-8 w-auto object-contain shrink-0" />
                 <div className="min-w-0">
                   <span className="font-bold text-slate-800 block text-[13px] leading-tight truncate">
                     {metrics.areaText}
@@ -363,7 +365,7 @@ export default function PortalHealthScore() {
               </div>
 
               <div className="flex items-center gap-2.5">
-                <Image src="/icon/health-score/Frame 1984078297.png" alt="Status" width={32} height={32} className="object-contain shrink-0" />
+                <Image src="/icon/health-score/Frame 1984078297.png" alt="Status" width={32} height={32} className="h-8 w-auto object-contain shrink-0" />
                 <div className="min-w-0">
                   <span className="font-bold text-slate-800 block text-[13px] leading-tight truncate">
                     {activeProperty.transactionType || "SALE"}
@@ -373,7 +375,7 @@ export default function PortalHealthScore() {
               </div>
 
               <div className="flex items-center gap-2.5">
-                <Image src="/icon/health-score/Frame 1984078300.png" alt="Floor" width={32} height={32} className="object-contain shrink-0" />
+                <Image src="/icon/health-score/Frame 1984078300.png" alt="Floor" width={32} height={32} className="h-8 w-auto object-contain shrink-0" />
                 <div className="min-w-0">
                   <span className="font-bold text-slate-800 block text-[13px] leading-tight truncate">
                     {metrics.floorText}
@@ -383,7 +385,7 @@ export default function PortalHealthScore() {
               </div>
 
               <div className="flex items-center gap-2.5">
-                <Image src="/icon/health-score/Frame 1984078300 (1).png" alt="Configuration" width={32} height={32} className="object-contain shrink-0" />
+                <Image src="/icon/health-score/Frame 1984078300 (1).png" alt="Configuration" width={32} height={32} className="h-8 w-auto object-contain shrink-0" />
                 <div className="min-w-0">
                   <span className="font-bold text-slate-800 block text-[13px] leading-tight truncate">
                     {metrics.configText}
@@ -393,7 +395,7 @@ export default function PortalHealthScore() {
               </div>
 
               <div className="flex items-center gap-2.5">
-                <Image src="/icon/health-score/Frame 1984078297 (1).png" alt="Verified" width={32} height={32} className="object-contain shrink-0" />
+                <Image src="/icon/health-score/Frame 1984078297 (1).png" alt="Verified" width={32} height={32} className="h-8 w-auto object-contain shrink-0" />
                 <div className="min-w-0">
                   <span className="font-bold text-slate-800 block text-[13px] leading-tight truncate">
                     {metrics.kycLabel}
@@ -405,7 +407,6 @@ export default function PortalHealthScore() {
           </div>
         </div>
 
-        {/* Right Card: Buyer Ready Score */}
         <div className="lg:col-span-5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3.5 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="text-[15px] font-bold text-[#0B132B]">Buyer Ready Score</h4>
@@ -421,7 +422,7 @@ export default function PortalHealthScore() {
                 alt="Buyer Ready Score"
                 width={124}
                 height={124}
-                className="object-contain"
+                className="h-28 w-auto object-contain"
               />
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <span className="text-[26px] font-black text-[#0B132B] tracking-tight leading-none">
@@ -463,7 +464,6 @@ export default function PortalHealthScore() {
         </div>
       </div>
 
-      {/* 3. Section Wise Completion */}
       <div className="rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -547,7 +547,6 @@ export default function PortalHealthScore() {
         </div>
       </div>
 
-      {/* 4. Recommendations */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-6 rounded-xl border border-[#A7F3D0]/60 bg-[#E7F6EF] p-5 sm:p-6 shadow-2xs relative overflow-hidden flex flex-col justify-between min-h-[220px]">
           <div>
@@ -557,7 +556,7 @@ export default function PortalHealthScore() {
             <div className="space-y-3.5 pt-4">
               <div className="flex items-start gap-3">
                 <div className="w-7 h-7 rounded-full bg-[#D1FAE5] flex items-center justify-center shrink-0 mt-0.5">
-                  <Image src="/icon/health-score/Group (7).png" alt="Visibility" width={18} height={18} />
+                  <Image src="/icon/health-score/Group (7).png" alt="Visibility" width={18} height={18} className="h-4 w-auto object-contain" />
                 </div>
                 <div>
                   <h5 className="text-xs font-bold text-[#0B132B]">More Visibility</h5>
@@ -566,7 +565,7 @@ export default function PortalHealthScore() {
               </div>
               <div className="flex items-start gap-3">
                 <div className="w-7 h-7 rounded-full bg-[#D1FAE5] flex items-center justify-center shrink-0 mt-0.5">
-                  <Image src="/icon/health-score/Frame (1).png" alt="Leads" width={18} height={18} />
+                  <Image src="/icon/health-score/Frame (1).png" alt="Leads" width={18} height={18} className="h-4 w-auto object-contain" />
                 </div>
                 <div>
                   <h5 className="text-xs font-bold text-[#0B132B]">Better Leads</h5>
@@ -575,7 +574,7 @@ export default function PortalHealthScore() {
               </div>
               <div className="flex items-start gap-3">
                 <div className="w-7 h-7 rounded-full bg-[#D1FAE5] flex items-center justify-center shrink-0 mt-0.5">
-                  <Image src="/icon/health-score/Frame (2).png" alt="Deals" width={18} height={18} />
+                  <Image src="/icon/health-score/Frame (2).png" alt="Deals" width={18} height={18} className="h-4 w-auto object-contain" />
                 </div>
                 <div>
                   <h5 className="text-xs font-bold text-[#0B132B]">Fast Deals</h5>
@@ -590,6 +589,7 @@ export default function PortalHealthScore() {
               src="/icon/health-score/Group 1686560453.png"
               alt="Growth"
               fill
+              sizes="(max-width: 640px) 144px, 176px"
               className="object-contain"
             />
           </div>

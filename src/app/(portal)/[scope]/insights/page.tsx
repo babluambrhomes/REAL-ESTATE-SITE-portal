@@ -2,14 +2,14 @@
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Award, Sparkles, TrendingUp, Loader2 } from "lucide-react";
-import { useMyProperties } from "@/modules/property/property.hooks";
-import { formatPriceInr, isPropertyLive } from "@/modules/property/property.helpers";
-import { crmApi } from "@/modules/crm/crm.api";
+import { Award, Loader2, Sparkles, TrendingUp } from "lucide-react";
 import { usePermissions } from "@/helpers/usePermissions";
+import { crmApi } from "@/modules/crm/crm.api";
+import { formatPriceInr, isPropertyLive } from "@/modules/property/property.helpers";
+import { useMyProperties } from "@/modules/property/property.hooks";
 import { useAppSelector } from "@/store/hooks";
 
-export default function PortalInsightsView() {
+export default function InsightsPage() {
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const workspaceId = useAppSelector((s) => s.workspace.selectedWorkspaceId);
   const { can } = usePermissions();
@@ -70,7 +70,7 @@ export default function PortalInsightsView() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-[22px] font-bold text-[#0B132B]">
-            Portfolio Intelligence & Insights
+            Portfolio Intelligence &amp; Insights
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Live quality benchmarks and pricing overview calculated from your active listings

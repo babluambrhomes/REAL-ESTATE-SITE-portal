@@ -2,7 +2,6 @@
 
 import { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { AxiosError } from "axios";
 import {
   AlertCircle,
   ArrowLeft,
@@ -19,9 +18,9 @@ import {
   XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { kycDocumentApi, useKycDocuments } from "@/modules/seller/kyc.api";
-import { Can } from "@/guards/Can";
 import { PageLoader } from "@/components/ui/PageLoader";
+import { Can } from "@/guards/Can";
+import { getApiErrorMessage } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import type {
   KycDocType,
@@ -29,6 +28,7 @@ import type {
   KycSubmissionStatus,
   KycVerificationStatus,
 } from "@/types";
+import { kycDocumentApi, useKycDocuments } from "@/modules/seller/kyc.api";
 
 type Status = KycVerificationStatus | "NOT_SUBMITTED";
 
@@ -61,11 +61,6 @@ const statusStyles: Record<Status, string> = {
   REJECTED: "bg-rose-50 text-rose-600",
   NOT_SUBMITTED: "bg-slate-100 text-slate-500",
 };
-
-function getErrorMessage(error: unknown, fallback: string) {
-  const axiosError = error as AxiosError<{ message?: string }>;
-  return axiosError?.response?.data?.message || axiosError?.message || fallback;
-}
 
 function formatSize(size?: number) {
   if (typeof size !== "number") return undefined;
@@ -290,7 +285,7 @@ function ManageDocumentsContent() {
           setModalOpen(false);
         },
         onError: (uploadError) => {
-          toast.error(getErrorMessage(uploadError, "Could not upload document."));
+          toast.error(getApiErrorMessage(uploadError, "Could not upload document."));
         },
       }
     );
@@ -314,7 +309,7 @@ function ManageDocumentsContent() {
         window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       }
     } catch (viewError) {
-      toast.error(getErrorMessage(viewError, "Could not open document."));
+      toast.error(getApiErrorMessage(viewError, "Could not open document."));
     }
   };
 
@@ -355,7 +350,7 @@ function ManageDocumentsContent() {
         window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1_000);
       }
     } catch (downloadError) {
-      toast.error(getErrorMessage(downloadError, "Could not download document."));
+      toast.error(getApiErrorMessage(downloadError, "Could not download document."));
     }
   };
 
@@ -366,7 +361,7 @@ function ManageDocumentsContent() {
       toast.success(response?.message || "Document deleted successfully.");
       await refetch();
     } catch (deleteError) {
-      toast.error(getErrorMessage(deleteError, "Could not delete document."));
+      toast.error(getApiErrorMessage(deleteError, "Could not delete document."));
     }
   };
 
@@ -630,7 +625,7 @@ function ManageDocumentsContent() {
   );
 }
 
-export default function ManageDocuments() {
+export default function KycDocumentsPage() {
   return (
     <Suspense fallback={<PageLoader label="Loading KYC documents..." />}>
       <ManageDocumentsContent />

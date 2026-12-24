@@ -130,6 +130,7 @@ export function PortfolioSpotlightMap({
 }: PortfolioSpotlightMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const initialStyleRef = useRef(true);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const onSelectRef = useRef(onSelectProperty);
   const [mapMode, setMapMode] = useState<"map" | "satellite">("map");
@@ -206,6 +207,10 @@ export function PortfolioSpotlightMap({
 
   // Switch map / satellite tiles cleanly
   useEffect(() => {
+    if (initialStyleRef.current) {
+      initialStyleRef.current = false;
+      return;
+    }
     const map = mapRef.current;
     if (!map) return;
     map.setStyle(createOsmStyle(mapMode));

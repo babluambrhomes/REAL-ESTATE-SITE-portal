@@ -564,7 +564,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
                 alt="Post Property"
                 width={30}
                 height={30}
-                className="object-contain"
+                className="h-7 w-auto object-contain"
               />
             </div>
             <span className="text-[12px] font-bold text-[#0B132B]">
@@ -585,7 +585,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
                 alt="Add Project"
                 width={30}
                 height={30}
-                className="object-contain"
+                className="h-7 w-auto object-contain"
               />
             </div>
             <span className="text-[12px] font-bold text-[#0B132B]">
@@ -606,7 +606,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
                 alt="Manage Leads"
                 width={30}
                 height={30}
-                className="object-contain"
+                className="h-7 w-auto object-contain"
               />
             </div>
             <span className="text-[12px] font-bold text-[#0B132B]">
@@ -627,7 +627,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
                 alt="Schedule Visit"
                 width={30}
                 height={30}
-                className="object-contain"
+                className="h-7 w-auto object-contain"
               />
             </div>
             <span className="text-[12px] font-bold text-[#0B132B]">
@@ -648,7 +648,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
                 alt="Boost Listing"
                 width={30}
                 height={30}
-                className="object-contain"
+                className="h-7 w-auto object-contain"
               />
             </div>
             <span className="text-[12px] font-bold text-[#0B132B]">
@@ -669,7 +669,7 @@ export const PortalWidgets = ({ onPostProperty, onSelectView }: PortalWidgetsPro
                 alt="View Analytics"
                 width={30}
                 height={30}
-                className="object-contain"
+                className="h-7 w-auto object-contain"
               />
             </div>
             <span className="text-[12px] font-bold text-[#0B132B]">

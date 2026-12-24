@@ -17,18 +17,18 @@ import {
   PlusCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { PageLoader } from "@/components/ui/PageLoader";
+import { getScopedPortalPath } from "@/helpers/accessControl";
+import { usePermissions } from "@/helpers/usePermissions";
 import { resolvePropertyImageUrl } from "@/modules/property/property.helpers";
 import { useMyProperties } from "@/modules/property/property.hooks";
-import { usePermissions } from "@/helpers/usePermissions";
-import { getScopedPortalPath } from "@/helpers/accessControl";
+import { BuyerQuestionsManager } from "@/modules/content/BuyerQuestionsManager";
+import { PropertyFaqsManager } from "@/modules/content/PropertyFaqsManager";
 import {
   SellerBlogPostsManager,
   type BlogManagerViewMode,
 } from "@/modules/content/SellerBlogPostsManager";
 import { SellerFaqsManager } from "@/modules/content/SellerFaqsManager";
-import { PropertyFaqsManager } from "@/modules/content/PropertyFaqsManager";
-import { BuyerQuestionsManager } from "@/modules/content/BuyerQuestionsManager";
-import { PageLoader } from "@/components/ui/PageLoader";
 
 type ContentTab =
   | "media"
@@ -57,7 +57,7 @@ function resolveContentTab(rawTab: string | null): ContentTab {
   return "media";
 }
 
-function PortalContentManagerInner() {
+function ContentManagerInner() {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -132,12 +132,12 @@ function PortalContentManagerInner() {
     activeTab === "create-blog"
       ? "create"
       : activeTab === "edit-blog"
-      ? "edit"
-      : activeTab === "blog-details"
-      ? "details"
-      : activeTab === "drafts"
-      ? "drafts"
-      : "list";
+        ? "edit"
+        : activeTab === "blog-details"
+          ? "details"
+          : activeTab === "drafts"
+            ? "drafts"
+            : "list";
 
   return (
     <div className="space-y-6 font-jakarta pb-12 antialiased">
@@ -280,6 +280,7 @@ function PortalContentManagerInner() {
                     src={item.url}
                     alt={item.propertyTitle}
                     fill
+                    sizes="(max-width: 768px) 100vw, 33vw"
                     className="object-cover"
                     unoptimized
                   />
@@ -321,10 +322,10 @@ function PortalContentManagerInner() {
   );
 }
 
-export default function PortalContentManager() {
+export default function ContentPage() {
   return (
     <Suspense fallback={<PageLoader label="Loading content manager..." />}>
-      <PortalContentManagerInner />
+      <ContentManagerInner />
     </Suspense>
   );
 }

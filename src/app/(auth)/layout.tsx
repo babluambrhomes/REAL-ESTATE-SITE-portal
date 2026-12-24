@@ -21,8 +21,9 @@ export default function AuthLayout({
               src="/layout/logo.png"
               alt="AmbrHomes"
               width={80}
-              sizes="(max-width: 768px) 100vw, 33vw"
               height={50}
+              className="h-auto w-20 object-contain"
+              priority
             />
           </div>
          

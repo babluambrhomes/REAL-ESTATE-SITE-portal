@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Download,
   Edit3,
+  FileText,
   History,
   Layers,
   LogOut,
@@ -18,13 +19,12 @@ import {
   Megaphone,
   Trash2,
   UserCheck,
-  FileText,
 } from "lucide-react";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { updateUser } from "@/store/auth.slice";
+import toast from "react-hot-toast";
 import { usePermissions } from "@/helpers/usePermissions";
 import { logoutPortalSession } from "@/modules/auth/auth.mutations";
-import { extractUserFromProfileResponse, userApi } from "@/modules/account/user.api";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { updateUser } from "@/store/auth.slice";
 import {
   DEFAULT_AVATAR_URL,
   isUnoptimizedAccountImage,
@@ -33,9 +33,9 @@ import {
   saveAccountPreferences,
   type NotificationPreferences,
 } from "@/modules/account/account.helpers";
-import toast from "react-hot-toast";
+import { extractUserFromProfileResponse, userApi } from "@/modules/account/user.api";
 
-export default function SettingsPageView() {
+export default function SettingsPage() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
@@ -104,7 +104,6 @@ export default function SettingsPageView() {
 
   return (
     <div className="space-y-4 font-jakarta pb-10">
-      {/* Header Card */}
       <div className="bg-white rounded-2xl border border-slate-100 px-6 py-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-[22px] font-bold text-[#0B132B]">
@@ -139,7 +138,6 @@ export default function SettingsPageView() {
         </div>
       </div>
 
-      {/* User Summary Bar */}
       <div className="bg-white rounded-2xl border border-slate-100 px-6 py-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="relative w-12 h-12 rounded-full overflow-hidden border border-slate-200 shrink-0 bg-slate-100">
@@ -147,6 +145,7 @@ export default function SettingsPageView() {
               src={avatarSrc}
               alt={displayName}
               fill
+              sizes="48px"
               unoptimized={isUnoptimizedAccountImage(avatarSrc)}
               className="object-cover"
             />
@@ -192,7 +191,6 @@ export default function SettingsPageView() {
         </button>
       </div>
 
-      {/* Account & Profile Card */}
       <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-2">
         <div className="flex items-center gap-3.5 pb-3 border-b border-slate-100">
           <span className="w-10 h-10 rounded-full bg-[#EAF1FF] text-[#1865F2] flex items-center justify-center shrink-0">
@@ -209,7 +207,6 @@ export default function SettingsPageView() {
         </div>
 
         <div className="divide-y divide-slate-100">
-          {/* Login History */}
           <div className="py-3">
             <button
               type="button"
@@ -242,7 +239,6 @@ export default function SettingsPageView() {
             )}
           </div>
 
-          {/* Plan */}
           <div className="py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className="w-9 h-9 rounded-full bg-[#EAF1FF] text-[#1865F2] flex items-center justify-center shrink-0">
@@ -264,7 +260,6 @@ export default function SettingsPageView() {
             </button>
           </div>
 
-          {/* Sign Out */}
           <div className="py-3">
             <button
               type="button"
@@ -288,7 +283,6 @@ export default function SettingsPageView() {
         </div>
       </div>
 
-      {/* Notification Preferences Card */}
       <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-2">
         <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
           <span className="w-9 h-9 rounded-full bg-slate-50 border border-slate-200 text-slate-600 flex items-center justify-center shrink-0">
@@ -351,7 +345,6 @@ export default function SettingsPageView() {
         </div>
       </div>
 
-      {/* Delete Account Card */}
       <div className="bg-white rounded-2xl border border-slate-100 px-5 py-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="w-10 h-10 rounded-xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center shrink-0">
@@ -367,9 +360,7 @@ export default function SettingsPageView() {
 
         <button
           type="button"
-          onClick={() =>
-            router.push(`${scopePrefix}/account?tab=security`)
-          }
+          onClick={() => router.push(`${scopePrefix}/account?tab=security`)}
           className="h-9 px-4 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-[#E11D48] text-[11.5px] font-semibold cursor-pointer self-start sm:self-auto"
         >
           Delete My Account
