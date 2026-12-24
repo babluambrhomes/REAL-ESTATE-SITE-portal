@@ -401,7 +401,11 @@ export function canAccessPath(
     return false;
   }
 
-  if (matchPrefix(subPath, "/team") && activeScope !== "ORGANIZATION") {
+  if (
+    matchPrefix(subPath, "/team") &&
+    activeScope !== "ORGANIZATION" &&
+    activeScope !== "OPERATIONS"
+  ) {
     return false;
   }
 

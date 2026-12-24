@@ -32,6 +32,75 @@ interface PortalSidebarProps {
 }
 
 
+const OPERATIONS_SIDEBAR_MENU: MenuItem[] = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    href: "/operations",
+    icon: "/icon/sidebar/dashboard.svg",
+  },
+  {
+    id: "ops-users",
+    label: "Users",
+    icon: "/icon/sidebar/audience.svg",
+    children: [
+      { id: "ops-buyers", label: "Buyers", href: "/operations/users/buyers", icon: "/icon/sidebar/leads.svg" },
+      { id: "ops-sellers", label: "Sellers", href: "/operations/users/sellers", icon: "/icon/sidebar/account.svg" },
+      { id: "ops-orgs", label: "Organisations", href: "/operations/users/organisations", icon: "/icon/sidebar/my-projects.svg" },
+    ],
+  },
+  {
+    id: "ops-properties",
+    label: "Properties",
+    icon: "/icon/sidebar/properties.svg",
+    children: [
+      { id: "ops-all-properties", label: "All Properties", href: "/operations/properties", icon: "/icon/sidebar/my-properties.svg" },
+      { id: "ops-approvals", label: "Approvals", href: "/operations/properties/approvals", icon: "/icon/sidebar/diagnosis.svg" },
+    ],
+  },
+  {
+    id: "ops-revenue",
+    label: "Revenue & Billing",
+    icon: "/icon/sidebar/boost-property.svg",
+    children: [
+      { id: "ops-rev-overview", label: "Revenue Overview", href: "/operations/revenue", icon: "/icon/sidebar/analytics.svg" },
+      { id: "ops-plans", label: "Plan & Subscriptions", href: "/operations/revenue/plans", icon: "/icon/sidebar/insights.svg" },
+      { id: "ops-transactions", label: "Transactions", href: "/operations/revenue/transactions", icon: "/icon/sidebar/drafts.svg" },
+    ],
+  },
+  {
+    id: "ops-content",
+    label: "Content",
+    icon: "/icon/sidebar/content.svg",
+    children: [
+      { id: "ops-blogs", label: "Blogs", href: "/operations/content/blogs", icon: "/icon/sidebar/content.svg" },
+      { id: "ops-posts-videos", label: "Post & Videos", href: "/operations/content/posts-videos", icon: "/icon/sidebar/my-post.svg" },
+      { id: "ops-banners", label: "Banner & Ads", href: "/operations/content/banners-ads", icon: "/icon/sidebar/drafts.svg" },
+    ],
+  },
+  {
+    id: "ops-team",
+    label: "Team & Permissions",
+    icon: "/icon/sidebar/analytics.svg",
+    children: [
+      { id: "ops-all-admins", label: "All Admins", href: "/operations/team/admins", icon: "/icon/sidebar/leads.svg" },
+      { id: "ops-roles", label: "Role & Permissions", href: "/operations/team/roles", icon: "/icon/sidebar/diagnosis.svg" },
+    ],
+  },
+  {
+    id: "ops-support",
+    label: "Help & Support",
+    href: "/operations/help-support",
+    icon: "/icon/sidebar/insights.svg",
+  },
+  {
+    id: "ops-settings",
+    label: "Settings & Security",
+    href: "/operations/settings",
+    icon: "/icon/sidebar/account.svg",
+  },
+];
+
 const SIDEBAR_MENU: MenuItem[] = [
   {
     id: "dashboard",
@@ -345,7 +414,7 @@ export const PortalSidebar = ({
   const resolveScopedHref = (href?: string): string | undefined => {
     if (!href) return undefined;
     if (!scopePrefix) return href;
-    if (isOperations) return href === "/" ? "/operations" : href;
+    if (isOperations) return href;
     return href === "/" ? scopePrefix : `${scopePrefix}${href}`;
   };
 
@@ -353,7 +422,19 @@ export const PortalSidebar = ({
   const audienceTab = searchParams.get("tab") ?? "overview";
   const contentTab = searchParams.get("tab") ?? "media";
 
-  const routeMenu = normalizedPathname.startsWith("/crm")
+  const routeMenu = isOperations
+    ? normalizedPathname.startsWith("/users")
+      ? "ops-users"
+      : normalizedPathname.startsWith("/properties")
+      ? "ops-properties"
+      : normalizedPathname.startsWith("/revenue")
+      ? "ops-revenue"
+      : normalizedPathname.startsWith("/content")
+      ? "ops-content"
+      : normalizedPathname.startsWith("/team")
+      ? "ops-team"
+      : null
+    : normalizedPathname.startsWith("/crm")
     ? "crm"
     : normalizedPathname.startsWith("/audience")
     ? "audience"
@@ -395,11 +476,11 @@ export const PortalSidebar = ({
   };
 
   const filterMenu = (items: MenuItem[]): MenuItem[] => {
+    if (isOperations) {
+      return OPERATIONS_SIDEBAR_MENU;
+    }
     return items
       .filter((item) => {
-        if (isOperations) {
-          return item.id === "dashboard";
-        }
         if (item.id === "team" && userScope !== "ORGANIZATION") {
           return false;
         }
@@ -781,9 +862,9 @@ export const PortalSidebar = ({
 
         {/* PROFILE */}
 
-        {!isOperations && can("sellerProfile:read") && (
+        {(isOperations || can("sellerProfile:read")) && (
           <div
-            onClick={() => navigate(`${scopePrefix}/account`)}
+            onClick={() => navigate(isOperations ? "/operations/settings" : `${scopePrefix}/account`)}
             className={`flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer ${
               collapsed ? "justify-center px-0" : ""
             }`}
@@ -814,7 +895,7 @@ export const PortalSidebar = ({
             {!collapsed && (
               <div className="min-w-0">
                 <span className="block text-[13px] font-bold text-white tracking-tight">
-                  Profile
+                  {isOperations ? "Super Admin" : "Profile"}
                 </span>
               </div>
             )}

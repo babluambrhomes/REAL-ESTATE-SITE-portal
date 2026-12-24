@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Download, Upload } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setSelectedWorkspace } from "@/store/workspace.slice";
@@ -262,27 +262,55 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
     }
   };
 
+  const operationsBreadcrumb = useMemo(() => {
+    if (!isOperations) return null;
+    if (pathname === "/operations") return null;
+    if (pathname.startsWith("/operations/users")) return "Super Admin /Users";
+    if (pathname.startsWith("/operations/properties")) return "Super Admin /Properties";
+    if (pathname.startsWith("/operations/revenue")) return "Super Admin /Revenue";
+    if (pathname.startsWith("/operations/content")) return "Super Admin /Content";
+    if (pathname.startsWith("/operations/team")) return "Super Admin /Team";
+    if (pathname.startsWith("/operations/help-support")) return "Super Admin /Support";
+    if (pathname.startsWith("/operations/settings")) return "Super Admin /Settings";
+    return "Super Admin";
+  }, [isOperations, pathname]);
+
   return (
     <header className="w-full bg-transparent flex flex-col md:flex-row md:items-center justify-between gap-4 font-jakarta relative z-30">
       <div>
-        <h1 className="text-[24px] font-bold text-[#0B132B] tracking-tight">
-          Hi, {userName}
+        <h1 className="text-[22px] sm:text-[24px] font-bold text-[#0B132B] tracking-tight">
+          {isOperations ? operationsBreadcrumb ?? "Hello, Roofin" : `Hi, ${userName}`}
         </h1>
+        {isOperations && (
+          <p className="text-xs text-slate-500 mt-0.5">
+            Here&apos;s what&apos;s happening on Roofin today.
+          </p>
+        )}
       </div>
 
-      <div className="flex items-center gap-3 sm:gap-3.5 relative">
+      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 relative">
         <WorkspaceSwitcher />
 
         {/* Search Bar Input */}
-        {!isOperations && can("property.read") && (
-          <div className="relative w-full sm:w-[260px] lg:w-[220px]">
+        {(isOperations || can("property.read")) && (
+          <div className="relative w-full sm:w-[240px] lg:w-[240px]">
             <form
-              onSubmit={handleSearchSubmit}
+              onSubmit={(e) => {
+                if (isOperations) {
+                  e.preventDefault();
+                  const trimmed = searchVal.trim();
+                  if (trimmed) {
+                    router.push(`/operations/properties?search=${encodeURIComponent(trimmed)}`);
+                  }
+                  return;
+                }
+                handleSearchSubmit(e);
+              }}
               className="relative flex items-center bg-white border border-slate-200 rounded-full pl-4 pr-1 py-1 shadow-2xs focus-within:border-[#1865F2] transition-colors w-full"
             >
               <input
                 type="text"
-                placeholder="Search Properties..."
+                placeholder={isOperations ? "Search Anything..." : "Search Properties..."}
                 value={searchVal}
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
@@ -306,7 +334,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
               </button>
             </form>
 
-            {searchFocused && searchVal.trim() && (
+            {!isOperations && searchFocused && searchVal.trim() && (
               <div className="absolute left-0 right-0 top-full mt-2 w-72 sm:w-80 rounded-xl border border-slate-200 bg-white p-2 shadow-xl z-50 animate-in fade-in zoom-in-95">
                 <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Matching Listings ({quickSearchMatches.length})
@@ -369,7 +397,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
         {/* Enquiries / Messages Quick View */}
         <div
           className={
-            !isOperations &&
+            isOperations ||
             canAny(["commonQuestion.read", "buyerQuestion.read", "lead.read"])
               ? "relative"
               : "hidden"
@@ -378,11 +406,15 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
           <button
             type="button"
             onClick={() => {
+              if (isOperations) {
+                router.push("/operations/help-support");
+                return;
+              }
               setShowMessages(!showMessages);
               setShowNotifications(false);
             }}
             className="w-9 h-9 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-600 hover:text-[#1865F2] flex items-center justify-center transition-colors shadow-2xs relative cursor-pointer overflow-hidden p-1.5"
-            title="Recent Enquiries"
+            title={isOperations ? "Support Tickets" : "Recent Enquiries"}
           >
             <Image
               src="/icon/dashboard/chat-bubble.svg"
@@ -576,6 +608,27 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
             </div>
           )}
         </div>
+
+        {isOperations && (
+          <div className="hidden xl:flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/operations/users/buyers")}
+              className="h-9 px-3.5 rounded-full bg-white border border-slate-200 hover:border-[#1865F2] text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            >
+              <Download size={13} className="text-slate-500" />
+              <span>Import Users</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/operations/users/sellers")}
+              className="h-9 px-3.5 rounded-full bg-white border border-slate-200 hover:border-[#1865F2] text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            >
+              <Upload size={13} className="text-slate-500" />
+              <span>Export Users</span>
+            </button>
+          </div>
+        )}
 
         {/* Profile Completion Card */}
         <div
