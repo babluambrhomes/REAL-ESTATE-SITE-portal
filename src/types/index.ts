@@ -88,13 +88,14 @@ export interface DashboardCounts {
 }
 
 export interface DashboardData {
-  workspace: DashboardWorkspace;
-  account: DashboardAccount;
-  profile: DashboardProfile;
-  kyc: DashboardKyc;
-  properties: DashboardCounts;
-  followers: { total: number };
-  leads: { total: number; newCount: number };
+  workspace?: DashboardWorkspace;
+  account?: DashboardAccount;
+  profile?: DashboardProfile;
+  kyc?: DashboardKyc;
+  properties?: DashboardCounts;
+  listings?: DashboardCounts;
+  followers?: { total: number };
+  leads?: { total: number; newCount: number };
 }
 
 export interface DashboardResponse {

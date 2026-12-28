@@ -1,22 +1,50 @@
 "use client";
 
 import Image from "next/image";
-import { Building, Building2, FileText, Home, Lock, MapPin, Store, User, Users } from "lucide-react";
+import {
+  AlertCircle,
+  Building,
+  Building2,
+  FileText,
+  Home,
+  KeyRound,
+  Loader2,
+  Lock,
+  MapPin,
+  RefreshCw,
+  Store,
+  User,
+} from "lucide-react";
 import { Can } from "@/guards/Can";
-import { getSubtypesForDomain } from "./postProperty.helpers";
-import type {
-  PostPropertyFormState,
-  PropertyCategory,
-  PropertyDomainType,
+import type { ListingFormSchema } from "@/modules/property/property.api";
+import { useListingFormSchemaContext } from "@/modules/property/property.hooks";
+import {
+  DEFAULT_LISTING_TYPE_OPTIONS,
+  DEFAULT_TRANSACTION_TYPE_OPTIONS,
+  type PostPropertyFormState,
+  type PropertyDomainType,
 } from "./postProperty.constants";
+import {
+  filterListingTypesByDomain,
+  getListingTypeUi,
+  getTransactionTypeLabel,
+  transactionTypeToCategory,
+} from "./postProperty.helpers";
 
 interface BasicStepProps {
   form: PostPropertyFormState;
   listedUserName: string;
   isEditMode: boolean;
   isReviewMode?: boolean;
+  formSchema?: ListingFormSchema | null;
+  isSchemaLoading?: boolean;
+  isSchemaFetching?: boolean;
+  schemaError?: string | null;
+  onRetrySchema?: () => void;
   onChange: <K extends keyof PostPropertyFormState>(key: K, value: PostPropertyFormState[K]) => void;
   onDomainChange: (domain: PropertyDomainType) => void;
+  onListingTypeChange?: (listingType: string) => void;
+  onTransactionTypeChange?: (transactionType: string) => void;
   onPrev?: () => void;
   onSaveDraft?: () => void;
   onNext?: () => void;
@@ -33,43 +61,74 @@ const PROPERTY_DOMAINS: Array<{
   { id: "Plot/Land", label: "Plot/Land", icon: MapPin },
 ];
 
-const PROPERTY_CATEGORIES: Array<{
-  id: PropertyCategory;
-  label: string;
-  icon: typeof Home;
-}> = [
-  { id: "Sell", label: "Sell", icon: Home },
-  { id: "Rent", label: "Rent", icon: Building },
-  { id: "PG/Co-Living", label: "PG/Co-Living", icon: Users },
-];
+function getTransactionIcon(tx: string): typeof Home {
+  const normalized = tx.trim().toUpperCase();
+  if (normalized === "RENT") return Building;
+  if (normalized === "LEASE") return KeyRound;
+  return Home;
+}
 
 export function BasicStep({
   form,
   listedUserName,
   isEditMode,
   isReviewMode = false,
+  formSchema,
+  isSchemaLoading = false,
+  isSchemaFetching = false,
+  schemaError = null,
+  onRetrySchema,
   onChange,
   onDomainChange,
+  onListingTypeChange,
+  onTransactionTypeChange,
   onPrev,
   onSaveDraft,
   onNext,
 }: BasicStepProps) {
-  const subtypes = getSubtypesForDomain(form.propertyType);
+  const contextSchema = useListingFormSchemaContext();
+  const activeSchema = formSchema ?? contextSchema;
+
+  const transactionOptions =
+    activeSchema?.options?.transactionType?.length
+      ? activeSchema.options.transactionType
+      : [...DEFAULT_TRANSACTION_TYPE_OPTIONS];
+
+  const availableListingTypes =
+    activeSchema?.options?.listingType?.length
+      ? activeSchema.options.listingType
+      : [...DEFAULT_LISTING_TYPE_OPTIONS];
+
+  const filteredListingTypes = filterListingTypesByDomain(
+    availableListingTypes,
+    form.propertyType
+  );
+
+  const showInitialSkeleton = isSchemaLoading && !activeSchema;
 
   return (
     <div className="space-y-4">
-      {/* Card 1: Property Basics — Domain & Category */}
+      {/* Card 1: Property Basics — Static Domain Tabs & Dynamic Transaction Category */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-5">
-        <div className="pb-4 border-b border-slate-100">
-          <h3 className="text-[17px] sm:text-[18px] font-bold text-[#0B132B]">
-            1. Property Basics
-          </h3>
-          <p className="text-xs sm:text-[13px] text-slate-400 mt-0.5">
-            Start with the basic property information.
-          </p>
+        <div className="pb-4 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-[17px] sm:text-[18px] font-bold text-[#0B132B]">
+              1. Property Basics
+            </h3>
+            <p className="text-xs sm:text-[13px] text-slate-400 mt-0.5">
+              Start with the basic property information.
+            </p>
+          </div>
+          {isSchemaFetching && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF2FF] px-3 py-1 text-[11px] font-semibold text-[#1865F2]">
+              <Loader2 size={12} className="animate-spin" />
+              <span>Updating options...</span>
+            </span>
+          )}
         </div>
 
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
+          {/* Top Row Left — Property Type Group Filter (STATIC) */}
           <div>
             <label className="block text-xs font-semibold text-[#0B132B] mb-2.5">
               Property Type <span className="text-rose-500">*</span>
@@ -97,19 +156,29 @@ export function BasicStep({
             </div>
           </div>
 
+          {/* Top Row Right — Property Category (DYNAMIC from API options.transactionType) */}
           <div>
             <label className="block text-xs font-semibold text-[#0B132B] mb-2.5">
               Property Category <span className="text-rose-500">*</span>
             </label>
             <div className="flex flex-wrap items-center gap-2.5">
-              {PROPERTY_CATEGORIES.map((item) => {
-                const Icon = item.icon;
-                const isSelected = form.propertyCategory === item.id;
+              {transactionOptions.map((txCode) => {
+                const normalized = txCode.trim().toUpperCase();
+                const label = getTransactionTypeLabel(normalized);
+                const Icon = getTransactionIcon(normalized);
+                const isSelected = form.transactionType.toUpperCase() === normalized;
                 return (
                   <button
-                    key={item.id}
+                    key={normalized}
                     type="button"
-                    onClick={() => onChange("propertyCategory", item.id)}
+                    onClick={() => {
+                      if (onTransactionTypeChange) {
+                        onTransactionTypeChange(normalized);
+                      } else {
+                        onChange("transactionType", normalized);
+                        onChange("propertyCategory", transactionTypeToCategory(normalized));
+                      }
+                    }}
                     className={`px-4 py-2 rounded-lg text-xs transition-all border flex items-center gap-2 cursor-pointer ${
                       isSelected
                         ? "border-[#1865F2] bg-[#EAF2FF] text-[#1865F2] font-semibold shadow-2xs"
@@ -117,7 +186,7 @@ export function BasicStep({
                     }`}
                   >
                     <Icon size={14} className={isSelected ? "text-[#1865F2]" : "text-slate-500"} />
-                    <span>{item.label}</span>
+                    <span>{label}</span>
                   </button>
                 );
               })}
@@ -126,7 +195,27 @@ export function BasicStep({
         </div>
       </div>
 
-      {/* Card 2: Society Name, Listed Type & Subtype Grid */}
+      {/* Schema Error Notice with Retry */}
+      {schemaError && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-amber-900">
+            <AlertCircle size={16} className="text-amber-600 shrink-0" />
+            <span>Could not sync latest form schema: {schemaError}</span>
+          </div>
+          {onRetrySchema && (
+            <button
+              type="button"
+              onClick={onRetrySchema}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <RefreshCw size={12} />
+              <span>Retry</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Card 2: Society Name, Listed Type & Dynamic Property Type Cards */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-5">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5">
           <div className="md:col-span-9">
@@ -151,54 +240,81 @@ export function BasicStep({
               <input
                 type="text"
                 readOnly
+                disabled
                 value={listedUserName}
-                className="w-full text-xs font-medium text-slate-700 bg-transparent focus:outline-none cursor-default truncate"
+                className="w-full text-xs font-medium text-slate-700 bg-transparent focus:outline-none cursor-not-allowed truncate"
               />
               <Lock size={14} className="text-slate-600 ml-2 shrink-0" />
             </div>
           </div>
         </div>
 
+        {/* Bottom Row — Dynamic Property Type Cards */}
         <div>
           <label className="block text-xs font-semibold text-[#0B132B] mb-3">
             Property Type <span className="text-rose-500">*</span>
           </label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-            {subtypes.map((sub) => {
-              const isSelected = form.selectedSubtype === sub.label;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => onChange("selectedSubtype", sub.label)}
-                  className={`rounded-xl border overflow-hidden transition-all cursor-pointer group bg-white text-center ${
-                    isSelected
-                      ? "border-[1.5px] border-[#1865F2] ring-2 ring-[#1865F2]/15"
-                      : "border-slate-200 hover:border-slate-300"
-                  }`}
+
+          {showInitialSkeleton ? (
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-slate-200 overflow-hidden bg-white animate-pulse"
                 >
-                  <div className="relative h-20 w-full overflow-hidden bg-slate-100">
-                    <Image
-                      src={sub.img}
-                      alt={sub.label}
-                      fill
-                      sizes="(max-width: 640px) 50vw, 180px"
-                      className="object-cover group-hover:scale-105 transition-transform duration-200"
-                    />
+                  <div className="h-20 w-full bg-slate-100" />
+                  <div className="p-2">
+                    <div className="h-3 w-3/4 mx-auto rounded bg-slate-100" />
                   </div>
-                  <div className={`px-1.5 py-2 ${isSelected ? "bg-[#F4F8FF]" : "bg-white"}`}>
-                    <span
-                      className={`block text-[11px] truncate leading-tight ${
-                        isSelected ? "font-semibold text-[#1865F2]" : "font-medium text-slate-700"
-                      }`}
-                    >
-                      {sub.label}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+              {filteredListingTypes.map((enumCode) => {
+                const ui = getListingTypeUi(enumCode);
+                const isSelected = form.listingType.toUpperCase() === enumCode.toUpperCase();
+                return (
+                  <button
+                    key={enumCode}
+                    type="button"
+                    onClick={() => {
+                      if (onListingTypeChange) {
+                        onListingTypeChange(enumCode);
+                      } else {
+                        onChange("listingType", enumCode);
+                        onChange("selectedSubtype", ui.label);
+                      }
+                    }}
+                    className={`rounded-xl border overflow-hidden transition-all cursor-pointer group bg-white text-center ${
+                      isSelected
+                        ? "border-[1.5px] border-[#1865F2] ring-2 ring-[#1865F2]/15"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="relative h-20 w-full overflow-hidden bg-slate-100">
+                      <Image
+                        src={ui.img}
+                        alt={ui.label}
+                        fill
+                        sizes="(max-width: 640px) 50vw, 180px"
+                        className="object-cover group-hover:scale-105 transition-transform duration-200"
+                      />
+                    </div>
+                    <div className={`px-1.5 py-2 ${isSelected ? "bg-[#F4F8FF]" : "bg-white"}`}>
+                      <span
+                        className={`block text-[11px] truncate leading-tight ${
+                          isSelected ? "font-semibold text-[#1865F2]" : "font-medium text-slate-700"
+                        }`}
+                      >
+                        {ui.label}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 

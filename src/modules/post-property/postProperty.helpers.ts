@@ -22,17 +22,85 @@ const SUBTYPE_TO_PROPERTY_TYPE: Record<string, PropertyType> = {
 import {
   AMENITY_ICONS,
   COMMERCIAL_SUBTYPES,
+  DEFAULT_LISTING_TYPE_OPTIONS,
+  DOMAIN_LISTING_TYPE_GROUPS,
   INCLUSION_GRID_ITEMS,
   INCLUSION_TOGGLE_ITEMS,
   INITIAL_POST_PROPERTY_STATE,
+  LISTING_TYPE_UI,
   LOCATION_ADVANTAGES_LIST,
   OTHER_ADVANTAGES_LIST,
   PLOT_SUBTYPES,
   RESIDENTIAL_SUBTYPES,
+  TRANSACTION_TYPE_LABELS,
   type PostPropertyFormState,
+  type PropertyCategory,
   type PropertyDomainType,
   type UploadedPhotoItem,
 } from "./postProperty.constants";
+
+export function formatEnumLabel(raw: string): string {
+  return raw
+    .toLowerCase()
+    .split("_")
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+export function getListingTypeUi(enumCode: string): { label: string; img: string } {
+  const normalized = enumCode.trim().toUpperCase();
+  if (LISTING_TYPE_UI[normalized]) {
+    return LISTING_TYPE_UI[normalized];
+  }
+  return {
+    label: formatEnumLabel(normalized),
+    img: "/images/subtypes/apartment.png",
+  };
+}
+
+export function getTransactionTypeLabel(tx: string): string {
+  const normalized = tx.trim().toUpperCase();
+  return TRANSACTION_TYPE_LABELS[normalized] ?? formatEnumLabel(normalized);
+}
+
+export function transactionTypeToCategory(tx: string): PropertyCategory {
+  const normalized = tx.trim().toUpperCase();
+  if (normalized === "RENT") return "Rent";
+  if (normalized === "LEASE") return "Lease";
+  return "Sell";
+}
+
+export function categoryToTransactionType(category: PropertyCategory): string {
+  if (category === "Rent" || category === "PG/Co-Living") return "RENT";
+  if (category === "Lease") return "LEASE";
+  return "SALE";
+}
+
+export function filterListingTypesByDomain(
+  availableTypes: readonly string[] | undefined,
+  domain: PropertyDomainType
+): string[] {
+  const pool =
+    availableTypes && availableTypes.length > 0
+      ? availableTypes
+      : [...DEFAULT_LISTING_TYPE_OPTIONS];
+  if (domain === "All") {
+    return [...pool];
+  }
+  const allowed = DOMAIN_LISTING_TYPE_GROUPS[domain];
+  const filtered = pool.filter((item) => allowed.includes(item));
+  return filtered.length > 0 ? filtered : [...allowed];
+}
+
+export function subtypeLabelToListingType(label: string): string {
+  const mapped = SUBTYPE_TO_PROPERTY_TYPE[label];
+  if (mapped) return String(mapped);
+  const byUi = Object.entries(LISTING_TYPE_UI).find(
+    ([, cfg]) => cfg.label.toLowerCase() === label.trim().toLowerCase()
+  );
+  return byUi?.[0] ?? "APARTMENT";
+}
 
 const INCLUSION_LABEL_BY_KEY = new Map<string, string>([
   ...INCLUSION_GRID_ITEMS.map((item) => [item.key, item.label] as const),
@@ -309,12 +377,18 @@ export function buildCreatePropertyPayload(form: PostPropertyFormState): CreateP
   }, []);
   const addressLine = addressParts.join(", ").slice(0, 250).trim();
 
+  const resolvedTxType =
+    form.transactionType === "RENT" || form.transactionType === "LEASE" || form.transactionType === "SALE"
+      ? form.transactionType
+      : categoryToTransactionType(form.propertyCategory);
+  const resolvedListingType =
+    form.listingType || SUBTYPE_TO_PROPERTY_TYPE[form.selectedSubtype] || PropertyType.APARTMENT;
+
   return {
     title,
     description,
-    transactionType: isRent ? "RENT" : "SALE",
-    propertyType:
-      SUBTYPE_TO_PROPERTY_TYPE[form.selectedSubtype] ?? PropertyType.APARTMENT,
+    transactionType: resolvedTxType as CreatePropertyInput["transactionType"],
+    propertyType: resolvedListingType,
     propertyStatus: "AVAILABLE",
     city: form.selectedCity.trim(),
     state: form.selectedState.trim(),
@@ -390,6 +464,12 @@ export function mapDraftToFormState(draft: PropertyDraft): PostPropertyFormState
     reraNumber: draft.reraNumber ?? base.reraNumber,
     propertyType: draft.propertyType ?? base.propertyType,
     propertyCategory: draft.propertyCategory ?? base.propertyCategory,
+    listingType:
+      draft.listingType ??
+      (draft.selectedSubtype ? subtypeLabelToListingType(draft.selectedSubtype) : base.listingType),
+    transactionType:
+      draft.transactionType ??
+      categoryToTransactionType(draft.propertyCategory ?? base.propertyCategory),
     societyName: draft.societyName ?? base.societyName,
     selectedSubtype: draft.selectedSubtype ?? base.selectedSubtype,
     locationSearch: draft.locationSearch ?? base.locationSearch,
@@ -450,6 +530,8 @@ export function mapFormStateToDraft(
     reraNumber: form.reraNumber,
     propertyType: form.propertyType,
     propertyCategory: form.propertyCategory,
+    listingType: form.listingType,
+    transactionType: form.transactionType,
     monthlyRent: form.monthlyRent,
     securityDeposit: form.securityDeposit,
     preferredTenant: form.preferredTenant,
@@ -552,7 +634,9 @@ export function mapApiPropertyToFormState(
     ...current,
     propertyType: inferred.domain,
     selectedSubtype: inferred.subtype,
-    propertyCategory: prop.transactionType === "RENT" ? "Rent" : "Sell",
+    listingType: (prop.propertyType || subtypeLabelToListingType(inferred.subtype)).toUpperCase(),
+    transactionType: prop.transactionType || "SALE",
+    propertyCategory: transactionTypeToCategory(prop.transactionType || "SALE"),
     constructionStatus:
       (primaryVariant?.availabilityStatus ?? prop.propertyStatus) === "READY_TO_MOVE"
         ? "Ready to Move"

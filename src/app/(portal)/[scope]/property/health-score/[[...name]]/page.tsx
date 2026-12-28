@@ -207,9 +207,9 @@ export default function PropertyHealthScorePage() {
       primaryImage,
       recommendations,
       kycLabel:
-        dashboardSummary?.kyc.status === "VERIFIED" ? "KYC Verified" : "Pending KYC",
+        dashboardSummary?.kyc?.status === "VERIFIED" ? "KYC Verified" : "Pending KYC",
     };
-  }, [activeProperty, dashboardSummary?.kyc.status]);
+  }, [activeProperty, dashboardSummary?.kyc?.status]);
 
   if (isLoading) {
     return (

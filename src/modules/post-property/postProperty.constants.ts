@@ -1,6 +1,6 @@
 export type SellerRole = "Owner" | "Agent/Broker" | "Builder/Developer";
 export type PropertyDomainType = "All" | "Residential" | "Commercial" | "Plot/Land";
-export type PropertyCategory = "Sell" | "Rent" | "PG/Co-Living";
+export type PropertyCategory = "Sell" | "Rent" | "Lease" | "PG/Co-Living";
 export type MapViewMode = "map" | "satellite";
 
 export interface UploadedPhotoItem {
@@ -57,6 +57,8 @@ export interface PostPropertyFormState {
   reraNumber: string;
   propertyType: PropertyDomainType;
   propertyCategory: PropertyCategory;
+  listingType: string;
+  transactionType: string;
   societyName: string;
   selectedSubtype: string;
   locationSearch: string;
@@ -130,6 +132,58 @@ export const COMMERCIAL_SUBTYPES = [
   { id: "building", label: "Commercial Building", img: "/images/properties/night-tower-figma.jpg" },
   { id: "warehouse", label: "Warehouse", img: "/images/properties/terraces-max-estate-clean.png" },
 ];
+
+export const LISTING_TYPE_UI: Record<string, { label: string; img: string }> = {
+  APARTMENT: { label: "Apartment", img: "/images/subtypes/apartment.png" },
+  HOUSE: { label: "Independent House", img: "/images/subtypes/independent_house.png" },
+  VILLA: { label: "Villa", img: "/images/subtypes/villa.png" },
+  BUILDER_FLOOR: { label: "Builder Floor", img: "/images/subtypes/builder_floor.png" },
+  PENTHOUSE: { label: "Penthouse", img: "/images/subtypes/penthouse.png" },
+  STUDIO: { label: "Studio", img: "/images/subtypes/studio.png" },
+  FARM_HOUSE: { label: "Farm House", img: "/images/subtypes/farm_house.png" },
+  PLOT: { label: "Plot", img: "/categories/land.png" },
+  AGRICULTURAL_LAND: { label: "Agricultural Land", img: "/categories/farm_house.png" },
+  COMMERCIAL_OFFICE: { label: "Office Space", img: "/images/properties/max-estate-tower-figma.jpg" },
+  COMMERCIAL_SHOP: { label: "Retail Shop", img: "/images/properties/ambr-aspire-figma.jpg" },
+  SHOWROOM: { label: "Showroom", img: "/images/properties/property-4-clean.png" },
+  COMMERCIAL_BUILDING: { label: "Commercial Building", img: "/images/properties/night-tower-figma.jpg" },
+  WAREHOUSE: { label: "Warehouse", img: "/images/properties/terraces-max-estate-clean.png" },
+};
+
+export const DOMAIN_LISTING_TYPE_GROUPS: Record<
+  Exclude<PropertyDomainType, "All">,
+  readonly string[]
+> = {
+  Residential: ["APARTMENT", "HOUSE", "VILLA"],
+  Commercial: [
+    "COMMERCIAL_OFFICE",
+    "COMMERCIAL_SHOP",
+    "SHOWROOM",
+    "COMMERCIAL_BUILDING",
+    "WAREHOUSE",
+  ],
+  "Plot/Land": ["PLOT"],
+};
+
+export const DEFAULT_LISTING_TYPE_OPTIONS: readonly string[] = [
+  "APARTMENT",
+  "HOUSE",
+  "VILLA",
+  "PLOT",
+  "COMMERCIAL_SHOP",
+  "COMMERCIAL_OFFICE",
+  "COMMERCIAL_BUILDING",
+  "SHOWROOM",
+  "WAREHOUSE",
+];
+
+export const DEFAULT_TRANSACTION_TYPE_OPTIONS: readonly string[] = ["SALE", "RENT", "LEASE"];
+
+export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
+  SALE: "Sell",
+  RENT: "Rent",
+  LEASE: "Lease",
+};
 
 export const PLOT_SUBTYPES = [
   { id: "plot", label: "Plot", img: "/categories/land.png" },
@@ -349,6 +403,8 @@ export const INITIAL_POST_PROPERTY_STATE: PostPropertyFormState = {
   reraNumber: "",
   propertyType: "Residential",
   propertyCategory: "Sell",
+  listingType: "APARTMENT",
+  transactionType: "SALE",
   societyName: "",
   selectedSubtype: "Apartment",
 

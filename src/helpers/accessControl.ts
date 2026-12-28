@@ -189,15 +189,15 @@ export const ACTION_RULES = {
   "sellerProfile.read": "sellerProfile:read",
   "sellerProfile.update": "sellerProfile:update",
   "sellerProfile.publish": "sellerProfile:publish",
-  "property.create": "property:create",
-  "property.read": "property:read",
-  "property.update": "property:update",
-  "property.delete": "property:delete",
-  "property.publish": "property:publish",
-  "property.unpublish": "property:unpublish",
-  "property.restore": "property:restore",
-  "property.feature": "property:feature",
-  "property.export": "property:export",
+  "property.create": "listing:create",
+  "property.read": "listing:read",
+  "property.update": "listing:update",
+  "property.delete": "listing:delete",
+  "property.publish": "listing:publish",
+  "property.unpublish": "listing:unpublish",
+  "property.restore": "listing:restore",
+  "property.feature": "listing:feature",
+  "property.export": "listing:export",
   "lead.read": "lead:read",
   "lead.create": "lead:create",
   "lead.update": "lead:update",
@@ -356,8 +356,17 @@ export function hasPermission(
   workspace: Workspace | null | undefined,
   action: ActionKey | string
 ): boolean {
+  const permissions = workspace?.permissions;
+  if (!permissions?.length) return false;
   const key = resolvePermission(action);
-  return workspace?.permissions?.includes(key) ?? false;
+  if (permissions.includes(key)) return true;
+  if (key.startsWith("listing:")) {
+    return permissions.includes(`property:${key.slice("listing:".length)}`);
+  }
+  if (key.startsWith("property:")) {
+    return permissions.includes(`listing:${key.slice("property:".length)}`);
+  }
+  return false;
 }
 
 export function hasAnyPermission(

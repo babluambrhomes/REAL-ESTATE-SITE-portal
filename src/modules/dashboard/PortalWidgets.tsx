@@ -201,9 +201,11 @@ export function DashboardVerificationCard({
     );
   }
 
-  const profilePercentage = data?.profile.percentage ?? 0;
-  const requiredDocs = data?.kyc.requirements.filter((item) => item.isRequired).length ?? 0;
-  const profileMissing = data?.profile.missing ?? [];
+  const listingCounts = data?.listings ?? data?.properties;
+  const profilePercentage = data?.profile?.percentage ?? 0;
+  const kycRequirements = data?.kyc?.requirements ?? [];
+  const requiredDocs = kycRequirements.filter((item) => item.isRequired).length;
+  const profileMissing = data?.profile?.missing ?? [];
 
   return (
     <div className="compound-small-card rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs font-jakarta">
@@ -226,8 +228,8 @@ export function DashboardVerificationCard({
             <SkeletonBlock className="h-6 w-28" />
           ) : (
             <>
-              <VerificationStatusBadge status={data?.account.verificationStatus ?? "PENDING"} />
-              <VerificationStatusBadge status={data?.kyc.status ?? "NOT_SUBMITTED"} />
+              <VerificationStatusBadge status={data?.account?.verificationStatus ?? "PENDING"} />
+              <VerificationStatusBadge status={data?.kyc?.status ?? "NOT_SUBMITTED"} />
             </>
           )}
         </div>
@@ -246,23 +248,23 @@ export function DashboardVerificationCard({
             </div>
           ) : (
             <>
-              <p className="text-sm font-bold text-[#0B132B]">{data?.workspace.name || "—"}</p>
+              <p className="text-sm font-bold text-[#0B132B]">{data?.workspace?.name || "—"}</p>
               <p className="text-xs text-slate-500">
-                {data?.workspace.type === "ORGANIZATION" ? "Organization" : "Individual"}
-                {data?.workspace.roleName ? ` · ${data.workspace.roleName}` : ""}
+                {data?.workspace?.type === "ORGANIZATION" ? "Organization" : "Individual"}
+                {data?.workspace?.roleName ? ` · ${data.workspace.roleName}` : ""}
               </p>
               <p className="text-xs text-slate-500">
-                Properties: {data?.properties.active ?? 0} active of{" "}
-                {data?.properties.total ?? 0} total
+                Properties: {listingCounts?.active ?? 0} active of{" "}
+                {listingCounts?.total ?? 0} total
               </p>
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
                 <span className="inline-flex items-center gap-1">
                   <User size={12} />
-                  {data?.account.emailVerified ? "Email verified" : "Email unverified"}
+                  {data?.account?.emailVerified ? "Email verified" : "Email unverified"}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <User size={12} />
-                  {data?.account.phoneVerified ? "Phone verified" : "Phone unverified"}
+                  {data?.account?.phoneVerified ? "Phone verified" : "Phone unverified"}
                 </span>
               </div>
             </>
@@ -282,11 +284,11 @@ export function DashboardVerificationCard({
           ) : (
             <>
               <p className="text-sm font-bold text-[#0B132B]">
-                {data?.kyc.requiredSubmitted ?? 0} of {requiredDocs} required submitted
+                {data?.kyc?.requiredSubmitted ?? 0} of {requiredDocs} required submitted
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {data?.kyc.requirements.length ? (
-                  data.kyc.requirements.map((item) => (
+                {kycRequirements.length ? (
+                  kycRequirements.map((item) => (
                     <span
                       key={item.docType}
                       title={item.rejectionReason || item.label}

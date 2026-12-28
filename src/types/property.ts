@@ -113,7 +113,7 @@ export interface PortalPropertyRecord {
   listedBy?: string;
   title: string;
   description?: string;
-  transactionType?: "SALE" | "RENT";
+  transactionType?: "SALE" | "RENT" | "LEASE";
   propertyType?: string;
   propertyStatus?: string;
   listingStatus?: string;
@@ -167,7 +167,9 @@ export interface PropertyDraft {
   agencyName?: string;
   reraNumber?: string;
   propertyType?: "All" | "Residential" | "Commercial" | "Plot/Land";
-  propertyCategory?: "Sell" | "Rent" | "PG/Co-Living";
+  propertyCategory?: "Sell" | "Rent" | "Lease" | "PG/Co-Living";
+  listingType?: string;
+  transactionType?: string;
   monthlyRent?: string;
   securityDeposit?: string;
   preferredTenant?: string;

@@ -170,13 +170,13 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
       Boolean(user?.person?.city),
       Boolean(user?.email),
       Boolean(user?.phone),
-      dashboardSummary?.kyc.status === "VERIFIED",
+      dashboardSummary?.kyc?.status === "VERIFIED",
     ];
     return Math.round((checks.filter(Boolean).length / checks.length) * 100);
   }, [user, dashboardSummary]);
 
   const profilePercentage =
-    dashboardSummary?.profile.percentage !== undefined
+    dashboardSummary?.profile?.percentage !== undefined
       ? dashboardSummary.profile.percentage
       : fallbackCompletion;
 

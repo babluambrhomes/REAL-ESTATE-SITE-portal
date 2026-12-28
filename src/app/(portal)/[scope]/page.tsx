@@ -37,19 +37,21 @@ export default function PortalDashboardPageView() {
       (visitStats?.confirmed ?? 0) +
       (visitStats?.completed ?? 0));
 
+  const listingCounts = data?.listings ?? data?.properties;
+
   return (
     <>
       <PortalStats
-        activeProperties={data?.properties.active}
-        totalProperties={data?.properties.total}
-        followers={data?.followers.total}
-        newLeads={data?.leads.newCount}
+        activeProperties={listingCounts?.active}
+        totalProperties={listingCounts?.total}
+        followers={data?.followers?.total}
+        newLeads={data?.leads?.newCount}
         siteVisits={totalSiteVisits}
         isLoading={isLoading}
       />
       <PortalCharts
-        totalLeads={data?.leads.total}
-        newLeads={data?.leads.newCount}
+        totalLeads={data?.leads?.total}
+        newLeads={data?.leads?.newCount}
       />
       <DashboardVerificationCard
         data={data}

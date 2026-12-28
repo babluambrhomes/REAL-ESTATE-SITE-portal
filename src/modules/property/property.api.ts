@@ -51,6 +51,36 @@ export interface PropertyMutationResponse<T = PortalPropertyRecord> {
   data?: T;
 }
 
+export interface ListingFormField {
+  key: string;
+  label: string;
+  type: string;
+  required?: boolean;
+  options?: string[];
+  placeholder?: string;
+  [extra: string]: unknown;
+}
+
+export interface ListingFormOptions {
+  listingType: string[];
+  transactionType: string[];
+  listedBy?: string[];
+  ownershipType?: string[];
+  furnishingStatus?: string[];
+  constructionStatus?: string[];
+  areaUnit?: string[];
+  [extra: string]: string[] | undefined;
+}
+
+export interface ListingFormSchema {
+  listingType: string;
+  transactionType: string;
+  detailKey?: string;
+  transactionKey?: string;
+  fields: ListingFormField[];
+  options: ListingFormOptions;
+}
+
 export const propertyApi = {
   isUUID: (str?: string) => !!str && UUID_RE.test(str),
 
@@ -65,6 +95,11 @@ export const propertyApi = {
   getMyProperty: (id: string) =>
     apiClient
       .get<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/my/${id}`)
+      .then((res) => res.data),
+
+  getListingFormSchema: (params?: { listingType?: string; transactionType?: string }) =>
+    apiClient
+      .get<PropertyMutationResponse<ListingFormSchema>>("/listings/form", { params })
       .then((res) => res.data),
 
   createProperty: (data: CreatePropertyInput) =>

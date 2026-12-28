@@ -143,7 +143,7 @@ export interface PropertyListItem {
   price: string;
   status: PropertyDisplayStatus;
   rawStatus?: string;
-  transactionType?: "SALE" | "RENT";
+  transactionType?: "SALE" | "RENT" | "LEASE";
   propertyType?: string;
   views: string;
   leads: string;

@@ -20,7 +20,9 @@ import type {
 export const authApi = {
   getWorkspaces: () =>
     apiClient
-      .get<WorkspacesResponse>("/auth/workspaces")
+      .get<WorkspacesResponse>("/auth/workspaces", {
+        headers: { "Cache-Control": "no-cache" },
+      })
       .then((r) => r.data),
 
   register: (data: RegisterRequest) =>

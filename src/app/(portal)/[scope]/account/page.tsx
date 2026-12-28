@@ -79,10 +79,10 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
 
   const localPercentage = computeProfileCompletionPercent(form);
   const profilePercentage =
-    dashboardSummary?.profile.percentage !== undefined
+    dashboardSummary?.profile?.percentage !== undefined
       ? dashboardSummary.profile.percentage
       : localPercentage;
-  const missingItems = dashboardSummary?.profile.missing ?? [];
+  const missingItems = dashboardSummary?.profile?.missing ?? [];
   const recommendedTab = getIncompleteAccountTab(dashboardSummary, user);
 
   const roleLabel =

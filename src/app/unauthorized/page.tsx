@@ -1,23 +1,40 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Home, LogOut, ShieldAlert } from "lucide-react";
+import { ArrowLeft, ExternalLink, Home, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { updateUser } from "@/store/auth.slice";
+import { hydrateWorkspaces } from "@/store/workspace.slice";
+import { authApi } from "@/modules/auth/auth.api";
+import { extractUserFromProfileResponse, userApi } from "@/modules/account/user.api";
 import { logoutPortalSession } from "@/modules/auth/auth.mutations";
 import { usePermissions } from "@/helpers/usePermissions";
 import {
   getLastAllowedPortalPath,
   getLastPortalHomePath,
   getScopeHomePath,
+  resolveUserScope,
 } from "@/helpers/accessControl";
+
+const MAIN_SITE_URL =
+  process.env.NEXT_PUBLIC_MAIN_SITE_URL?.replace(/\/$/, "") ||
+  "http://localhost:3000";
 
 export default function UnauthorizedPage() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const accessToken = useAppSelector((state) => state.auth.accessToken);
+  const user = useAppSelector((state) => state.auth.user);
+  const workspaces = useAppSelector((state) => state.workspace.workspaces);
   const { userScope, canPath, isReady } = usePermissions();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const accountLabel = user?.email || user?.phone || null;
+  const noWorkspaceAssigned =
+    isAuthenticated && isReady && !userScope && workspaces.length === 0;
 
   const resolveHomePath = (): string | null => {
     const scopeHome = getScopeHomePath(userScope);
@@ -77,6 +94,54 @@ export default function UnauthorizedPage() {
     handleGoHome();
   };
 
+  const handleRefreshWorkspace = async () => {
+    if (!isAuthenticated || isRefreshing) return;
+
+    try {
+      setIsRefreshing(true);
+      const [profileRes, workspacesRes] = await Promise.all([
+        userApi.getProfile(),
+        authApi.getWorkspaces(),
+      ]);
+
+      const nextUser = extractUserFromProfileResponse(profileRes);
+      if (nextUser) {
+        dispatch(updateUser(nextUser));
+      }
+
+      const nextWorkspaces = workspacesRes.data.workspaces ?? [];
+      const nextActiveId = workspacesRes.data.activeWorkspaceId ?? null;
+
+      dispatch(
+        hydrateWorkspaces({
+          workspaces: nextWorkspaces,
+          activeWorkspaceId: nextActiveId,
+        })
+      );
+
+      const targetWorkspace =
+        nextWorkspaces.find((w) => w.id === nextActiveId) ??
+        nextWorkspaces[0] ??
+        null;
+      const nextScope = resolveUserScope(targetWorkspace, nextUser ?? user);
+      const nextHome = getScopeHomePath(nextScope);
+
+      if (nextHome !== "/unauthorized") {
+        toast.success("Workspace loaded successfully.");
+        router.replace(nextHome);
+        return;
+      }
+
+      toast.error(
+        "No workspace found yet. Please complete Seller onboarding first."
+      );
+    } catch {
+      toast.error("Failed to refresh workspace. Please try again.");
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
   const handleLogout = () => {
     logoutPortalSession(dispatch, accessToken);
     toast.success("Logged out successfully");
@@ -91,26 +156,63 @@ export default function UnauthorizedPage() {
         </div>
 
         <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
-          403 • Unauthorized
+          {noWorkspaceAssigned ? "Workspace Required" : "403 • Unauthorized"}
         </span>
 
         <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#0B132B]">
-          Access Denied
+          {noWorkspaceAssigned ? "No Portal Workspace Found" : "Access Denied"}
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-500">
-          You don&apos;t have permission to view this page with your current
-          workspace or account.
+          {noWorkspaceAssigned
+            ? "Your account is signed in, but no Seller, Organization, or Operations workspace is assigned yet. Complete Seller onboarding on the main site, then refresh."
+            : "You don't have permission to view this page with your current workspace or account."}
         </p>
 
+        {accountLabel && (
+          <div className="mt-3 inline-flex max-w-full items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
+            Signed in as:&nbsp;
+            <span className="truncate font-semibold text-slate-900">
+              {accountLabel}
+            </span>
+          </div>
+        )}
+
         <div className="mt-7 flex flex-col gap-3">
-          <button
-            type="button"
-            onClick={handleGoHome}
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1865F2] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-blue-700"
-          >
-            <Home size={16} />
-            Go to Home
-          </button>
+          {noWorkspaceAssigned ? (
+            <>
+              <button
+                type="button"
+                onClick={handleRefreshWorkspace}
+                disabled={isRefreshing}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1865F2] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw
+                  size={16}
+                  className={isRefreshing ? "animate-spin" : ""}
+                />
+                {isRefreshing ? "Checking Workspace..." : "Refresh Workspace"}
+              </button>
+
+              <a
+                href={`${MAIN_SITE_URL}/become-a-seller`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#1865F2]/30 bg-blue-50/50 px-4 py-2.5 text-sm font-semibold text-[#1865F2] transition-colors hover:bg-blue-50"
+              >
+                <ExternalLink size={16} />
+                Complete Seller Onboarding
+              </a>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleGoHome}
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1865F2] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-blue-700"
+            >
+              <Home size={16} />
+              Go to Home
+            </button>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <button

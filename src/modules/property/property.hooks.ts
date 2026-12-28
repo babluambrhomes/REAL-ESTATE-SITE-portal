@@ -1,11 +1,40 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useContext } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 import type { CreatePropertyInput, PortalPropertyRecord } from "@/types";
 import { dashboardSummaryKey } from "@/modules/dashboard/dashboard.hooks";
-import { propertyApi } from "./property.api";
+import { propertyApi, type ListingFormSchema } from "./property.api";
+
+export const ListingFormSchemaContext = createContext<ListingFormSchema | null>(null);
+
+export function useListingFormSchemaContext(): ListingFormSchema | null {
+  return useContext(ListingFormSchemaContext);
+}
+
+export const listingFormSchemaKey = (listingType: string, transactionType: string) =>
+  ["listings", "form-schema", listingType, transactionType] as const;
+
+export function useListingFormSchema(listingType: string, transactionType: string) {
+  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+
+  return useQuery<ListingFormSchema, Error>({
+    queryKey: listingFormSchemaKey(listingType, transactionType),
+    enabled: isAuthenticated && Boolean(listingType) && Boolean(transactionType),
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+    retry: 1,
+    queryFn: async () => {
+      const res = await propertyApi.getListingFormSchema({ listingType, transactionType });
+      if (!res?.data) {
+        throw new Error(res?.message || "Failed to load listing form schema.");
+      }
+      return res.data;
+    },
+  });
+}
 
 export const myPropertiesKey = (workspaceId?: string | null) =>
   ["properties", "me", workspaceId ?? "individual"] as const;

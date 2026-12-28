@@ -225,7 +225,7 @@ function TeamManagementContent() {
         await organizationApi.createRole(organizationId, {
           roleName: newRoleName.trim(),
           description: newRoleDesc.trim() || undefined,
-          permissions: ["lead:read", "property:read", "dashboard:read"],
+          permissions: ["lead:read", "listing:read", "dashboard:read"],
         });
         toast.success("Role created successfully.");
       }

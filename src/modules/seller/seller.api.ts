@@ -92,7 +92,7 @@ export const sellerApi = {
       .then((res) => res.data),
 
   listCategories: () =>
-    apiClient.get("/seller-categories").then((res) => res.data),
+    apiClient.get("/sellers/categories").then((res) => res.data),
 
   updateMyProfile: (data: Partial<SellerProfile>) =>
     apiClient.put("/sellers/me", data).then((res) => res.data),

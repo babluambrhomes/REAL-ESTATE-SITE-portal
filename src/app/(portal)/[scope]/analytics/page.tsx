@@ -36,14 +36,15 @@ export default function AnalyticsPage() {
 
   const isLoading = summaryLoading || propsLoading || statsLoading;
 
-  const totalProperties = summary?.properties.total ?? myProperties.length;
+  const listingCounts = summary?.listings ?? summary?.properties;
+  const totalProperties = listingCounts?.total ?? myProperties.length;
   const activeProperties =
-    summary?.properties.active ?? myProperties.filter((p) => isPropertyLive(p)).length;
+    listingCounts?.active ?? myProperties.filter((p) => isPropertyLive(p)).length;
 
   const enq = crmStats?.enq ?? {};
   const visits = crmStats?.visits ?? {};
 
-  const totalEnquiries = summary?.leads.total ?? enq.total ?? 0;
+  const totalEnquiries = summary?.leads?.total ?? enq.total ?? 0;
   const siteVisitsCount =
     visits.total ??
     visits.TOTAL ??
@@ -65,7 +66,7 @@ export default function AnalyticsPage() {
     {
       label: "Total Buyer Enquiries",
       val: totalEnquiries,
-      sub: `${summary?.leads.newCount ?? enq.new ?? enq.NEW ?? 0} awaiting response`,
+      sub: `${summary?.leads?.newCount ?? enq.new ?? enq.NEW ?? 0} awaiting response`,
       icon: Phone,
       color: "text-emerald-600",
     },

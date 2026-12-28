@@ -16,7 +16,12 @@ import {
   savePropertyDraft,
 } from "@/modules/property/property.helpers";
 import { propertyApi } from "@/modules/property/property.api";
-import { usePropertyDetail, usePropertyMutations } from "@/modules/property/property.hooks";
+import {
+  ListingFormSchemaContext,
+  useListingFormSchema,
+  usePropertyDetail,
+  usePropertyMutations,
+} from "@/modules/property/property.hooks";
 import { useAppSelector } from "@/store/hooks";
 import {
   STEPPER,
@@ -31,13 +36,15 @@ import {
   clearAutosavedPostProperty,
   createInitialFormState,
   extractPhotosFromProperty,
-  getSubtypesForDomain,
+  filterListingTypesByDomain,
+  getListingTypeUi,
   KYC_RETURN_TO_KEY,
   loadAutosavedPostProperty,
   mapApiPropertyToFormState,
   mapDraftToFormState,
   mapFormStateToDraft,
   persistAutosavedPostProperty,
+  transactionTypeToCategory,
   validateStep,
 } from "@/modules/post-property/postProperty.helpers";
 import { PropertySubmittedSuccess } from "@/modules/post-property/PropertySubmittedSuccess";
@@ -106,6 +113,11 @@ function PostPropertyWizard({
 
   const [form, setForm] = useState<PostPropertyFormState>(() => initialForm);
   const [currentStep, setCurrentStep] = useState<number>(() => initialStep);
+  const schemaQuery = useListingFormSchema(form.listingType, form.transactionType);
+  const formSchema = schemaQuery.data ?? null;
+  const schemaError = schemaQuery.isError
+    ? parseApiError(schemaQuery.error, "Could not load listing form options.").message
+    : null;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<{ status?: number; message: string } | null>(null);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -161,12 +173,67 @@ function PostPropertyWizard({
 
   const handleDomainChange = useCallback(
     (domain: PropertyDomainType) => {
-      const subtypes = getSubtypesForDomain(domain);
+      const validTypes = filterListingTypesByDomain(
+        formSchema?.options?.listingType,
+        domain
+      );
       setForm((prev) => {
+        const currentStillValid = validTypes.some(
+          (t) => t.toUpperCase() === prev.listingType.toUpperCase()
+        );
+        const nextListingType = currentStillValid
+          ? prev.listingType
+          : validTypes[0] ?? prev.listingType;
+        const nextSubtype = getListingTypeUi(nextListingType).label;
         const next = {
           ...prev,
           propertyType: domain,
-          selectedSubtype: subtypes[0]?.label ?? prev.selectedSubtype,
+          listingType: nextListingType,
+          selectedSubtype: nextSubtype,
+        };
+        if (!isEditMode && !isSubmitted) {
+          persistAutosavedPostProperty({
+            ...mapFormStateToDraft(next, currentStep),
+            draftId: activeDraftId ?? undefined,
+          });
+        }
+        return next;
+      });
+    },
+    [activeDraftId, currentStep, formSchema, isEditMode, isSubmitted]
+  );
+
+  const handleListingTypeChange = useCallback(
+    (nextListingType: string) => {
+      const normalized = nextListingType.trim().toUpperCase();
+      const nextSubtype = getListingTypeUi(normalized).label;
+      setForm((prev) => {
+        const next = {
+          ...prev,
+          listingType: normalized,
+          selectedSubtype: nextSubtype,
+        };
+        if (!isEditMode && !isSubmitted) {
+          persistAutosavedPostProperty({
+            ...mapFormStateToDraft(next, currentStep),
+            draftId: activeDraftId ?? undefined,
+          });
+        }
+        return next;
+      });
+    },
+    [activeDraftId, currentStep, isEditMode, isSubmitted]
+  );
+
+  const handleTransactionTypeChange = useCallback(
+    (nextTx: string) => {
+      const normalized = nextTx.trim().toUpperCase();
+      const nextCategory = transactionTypeToCategory(normalized);
+      setForm((prev) => {
+        const next = {
+          ...prev,
+          transactionType: normalized,
+          propertyCategory: nextCategory,
         };
         if (!isEditMode && !isSubmitted) {
           persistAutosavedPostProperty({
@@ -856,26 +923,34 @@ function PostPropertyWizard({
       </div>
 
       {/* Active Step Content */}
-      {isSubmitted ? (
-        <PropertySubmittedSuccess
-          isEditMode={isEditMode}
-          onGoToProperties={onComplete}
-          onPostAnother={handlePostAnother}
-        />
-      ) : (
-        <>
-          {currentStep === 1 && (
-            <BasicStep
-              form={form}
-              listedUserName={listedUserName}
-              isEditMode={isEditMode}
-              onChange={updateForm}
-              onDomainChange={handleDomainChange}
-              onPrev={handlePrev}
-              onSaveDraft={handleSaveDraft}
-              onNext={handleNext}
-            />
-          )}
+      <ListingFormSchemaContext.Provider value={formSchema}>
+        {isSubmitted ? (
+          <PropertySubmittedSuccess
+            isEditMode={isEditMode}
+            onGoToProperties={onComplete}
+            onPostAnother={handlePostAnother}
+          />
+        ) : (
+          <>
+            {currentStep === 1 && (
+              <BasicStep
+                form={form}
+                listedUserName={listedUserName}
+                isEditMode={isEditMode}
+                formSchema={formSchema}
+                isSchemaLoading={schemaQuery.isLoading}
+                isSchemaFetching={schemaQuery.isFetching}
+                schemaError={schemaError}
+                onRetrySchema={() => void schemaQuery.refetch()}
+                onChange={updateForm}
+                onDomainChange={handleDomainChange}
+                onListingTypeChange={handleListingTypeChange}
+                onTransactionTypeChange={handleTransactionTypeChange}
+                onPrev={handlePrev}
+                onSaveDraft={handleSaveDraft}
+                onNext={handleNext}
+              />
+            )}
 
           {currentStep === 2 && <LocationStep form={form} onChange={updateForm} />}
 
@@ -1053,6 +1128,7 @@ function PostPropertyWizard({
           </div>
         </>
       )}
+      </ListingFormSchemaContext.Provider>
 
       {/* Hidden Native File Inputs */}
       <input
