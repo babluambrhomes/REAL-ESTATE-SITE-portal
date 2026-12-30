@@ -18,7 +18,10 @@ import {
 import { crmApi, type ApiEnquiry, type ApiFollowUp } from "@/modules/crm/crm.api";
 import { useMyProperties } from "@/modules/property/property.hooks";
 import { formatPriceInr, isPropertyLive } from "@/modules/property/property.helpers";
-import { getIncompleteAccountTab } from "@/modules/account/account.helpers";
+import {
+  getIncompleteAccountTab,
+  normalizePersonFullName,
+} from "@/modules/account/account.helpers";
 import type { Workspace } from "@/types";
 
 function WorkspaceSwitcher() {
@@ -178,7 +181,9 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
   const profilePercentage =
     dashboardSummary?.profile?.percentage !== undefined
       ? dashboardSummary.profile.percentage
-      : fallbackCompletion;
+      : isSummaryLoading
+        ? undefined
+        : fallbackCompletion;
 
   const crmHref = getScopedPortalPath(pathname, userScope, "/crm");
   const propertyHref = getScopedPortalPath(pathname, userScope, "/property");
@@ -231,9 +236,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
   });
 
   const userName =
-    [user?.person?.firstName, user?.person?.lastName].filter(Boolean).join(" ") ||
-    user?.email ||
-    "";
+    normalizePersonFullName(user, null, user?.email || "");
 
   const pendingTodayFollowUps = todayFollowUps.filter(
     (f) => f.status !== "COMPLETED" && f.status !== "CANCELLED"
@@ -276,9 +279,12 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
   }, [isOperations, pathname]);
 
   return (
-    <header className="w-full bg-transparent flex flex-col md:flex-row md:items-center justify-between gap-4 font-jakarta relative z-30">
-      <div>
-        <h1 className="text-[22px] sm:text-[24px] font-bold text-[#0B132B] tracking-tight">
+    <header className="w-full bg-transparent flex flex-col lg:flex-row lg:items-center justify-between gap-3 font-jakarta relative z-30">
+      <div className="min-w-0">
+        <h1
+          title={isOperations ? operationsBreadcrumb ?? "Hello, Roofin" : `Hi, ${userName}`}
+          className="text-[20px] sm:text-[22px] font-bold text-[#0B132B] tracking-tight truncate max-w-[260px] sm:max-w-[340px] xl:max-w-[400px]"
+        >
           {isOperations ? operationsBreadcrumb ?? "Hello, Roofin" : `Hi, ${userName}`}
         </h1>
         {isOperations && (
@@ -288,7 +294,7 @@ export const PortalHeader = ({ onSearch }: PortalHeaderProps) => {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 relative">
+      <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 sm:gap-2.5 relative shrink-0">
         <WorkspaceSwitcher />
 
         {/* Search Bar Input */}

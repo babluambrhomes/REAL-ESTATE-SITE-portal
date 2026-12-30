@@ -107,6 +107,12 @@ export function PersonalInfoTab({
           }}
           className="space-y-4 pt-2 text-xs"
         >
+          <div className="pt-3 border-t border-slate-100 space-y-4">
+            <div>
+              <h3 className="text-xs font-bold text-[#0B132B]">Basic & Contact Details</h3>
+              <p className="text-[11px] text-slate-400">Your personal identity and primary contact info.</p>
+            </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
@@ -230,11 +236,15 @@ export function PersonalInfoTab({
               </div>
             </div>
           </div>
+          </div>
 
-          <div className="pt-2 space-y-3">
-            <h3 className="text-xs font-bold text-[#0B132B]">Current Address</h3>
+          <div className="pt-4 border-t border-slate-100 space-y-3">
+            <div>
+              <h3 className="text-xs font-bold text-[#0B132B]">Current Residential Address</h3>
+              <p className="text-[11px] text-slate-400">Used for your personal account verification records.</p>
+            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[11px] font-medium text-slate-600 mb-1.5">
                   Address Line 1
@@ -330,23 +340,6 @@ export function PersonalInfoTab({
                 />
               </div>
             </div>
-          </div>
-
-          <div className="pt-2">
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              About Your Business
-            </label>
-            <textarea
-              rows={4}
-              maxLength={500}
-              value={form.aboutBusiness}
-              onChange={(e) => onChange("aboutBusiness", e.target.value)}
-              placeholder="Write a brief introduction about your services and expertise..."
-              className="w-full p-3.5 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white resize-none leading-relaxed"
-            />
-            <span className="block text-right text-[11px] text-slate-400 mt-1">
-              {form.aboutBusiness.length}/500 characters
-            </span>
           </div>
         </form>
       </div>

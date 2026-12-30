@@ -7,7 +7,11 @@ import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, FileText, Headphones,
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
 import { PageLoader } from "@/components/ui/PageLoader";
-import { parseApiError } from "@/helpers";
+import { parseApiError, validateWithToast } from "@/helpers";
+import {
+  propertyImageFileSchema,
+  propertyVideoFileSchema,
+} from "@/modules/post-property/postProperty.schema";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { usePermissions } from "@/helpers/usePermissions";
 import {
@@ -173,11 +177,12 @@ function PostPropertyWizard({
 
   const handleDomainChange = useCallback(
     (domain: PropertyDomainType) => {
-      const validTypes = filterListingTypesByDomain(
-        formSchema?.options?.listingType,
-        domain
-      );
       setForm((prev) => {
+        const validTypes = filterListingTypesByDomain(
+          formSchema?.options?.listingType,
+          domain,
+          prev.transactionType
+        );
         const currentStillValid = validTypes.some(
           (t) => t.toUpperCase() === prev.listingType.toUpperCase()
         );
@@ -230,10 +235,24 @@ function PostPropertyWizard({
       const normalized = nextTx.trim().toUpperCase();
       const nextCategory = transactionTypeToCategory(normalized);
       setForm((prev) => {
+        const validTypes = filterListingTypesByDomain(
+          formSchema?.options?.listingType,
+          prev.propertyType,
+          normalized
+        );
+        const currentStillValid = validTypes.some(
+          (t) => t.toUpperCase() === prev.listingType.toUpperCase()
+        );
+        const nextListingType = currentStillValid
+          ? prev.listingType
+          : validTypes[0] ?? prev.listingType;
+        const nextSubtype = getListingTypeUi(nextListingType).label;
         const next = {
           ...prev,
           transactionType: normalized,
           propertyCategory: nextCategory,
+          listingType: nextListingType,
+          selectedSubtype: nextSubtype,
         };
         if (!isEditMode && !isSubmitted) {
           persistAutosavedPostProperty({
@@ -244,12 +263,13 @@ function PostPropertyWizard({
         return next;
       });
     },
-    [activeDraftId, currentStep, isEditMode, isSubmitted]
+    [activeDraftId, currentStep, formSchema, isEditMode, isSubmitted]
   );
 
   const appendPhotoFiles = (files: FileList) => {
-    const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
-    const validFiles = Array.from(files).filter((file) => allowedTypes.has(file.type));
+    const validFiles = Array.from(files).filter(
+      (file) => propertyImageFileSchema.safeParse(file).success
+    );
     if (validFiles.length === 0) {
       toast.error("Only JPG, PNG, or WEBP images are supported.");
       return;
@@ -380,8 +400,7 @@ function PostPropertyWizard({
     }
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 20 * 1024 * 1024) {
-      toast.error("Video size must be 20 MB or less.");
+    if (!validateWithToast(propertyVideoFileSchema, file)) {
       e.target.value = "";
       return;
     }
@@ -479,53 +498,52 @@ function PostPropertyWizard({
       toast.error("You do not have permission to create properties.");
       return;
     }
+
+    // Always persist locally first so partial form progress is never lost on 403/network errors.
+    const savedDraft = savePropertyDraft({
+      ...mapFormStateToDraft(form, currentStep),
+      draftId: activeDraftId ?? undefined,
+    });
+    setActiveDraftId(savedDraft.draftId ?? null);
+    persistAutosavedPostProperty(savedDraft);
+
     try {
-      const payload = {
-        ...buildCreatePropertyPayload(form),
-        propertyStatus: "DRAFT" as const,
-      };
+      setSubmitError(null);
+      const payload = buildCreatePropertyPayload(form);
       const existingPropertyId = isEditMode && editId ? editId : createdPropertyId;
-      console.log("API Request:", {
-        uiCategory: form.propertyCategory,
-        uiSubtype: form.selectedSubtype,
-        endpoint: existingPropertyId ? `PATCH /properties/${existingPropertyId}` : "POST /properties",
-        payload,
-      });
       if (existingPropertyId) {
-        const updatedRes = await updateProperty.mutateAsync({ id: existingPropertyId, payload });
-        console.log("API Response:", updatedRes);
+        await updateProperty.mutateAsync({ id: existingPropertyId, payload });
         const targetVariantId = initialVariantId || createdVariantId;
-        if (targetVariantId && payload.variants[0]) {
+        if (targetVariantId && payload.configurations[0]) {
           try {
             await propertyApi.updateVariant(
               existingPropertyId,
               targetVariantId,
-              payload.variants[0]
+              payload.configurations[0]
             );
           } catch {
-            // Non-fatal if variant sync is skipped on partial draft
+            // Non-fatal if configuration sync is skipped on partial draft
           }
         }
       } else {
         const createdRes = await createProperty.mutateAsync(payload);
-        console.log("API Response:", createdRes);
         const newId = createdRes?.data?.id ?? null;
         const newVariantId =
-          (createdRes as { data?: { variants?: Array<{ id?: string }> } })?.data?.variants?.[0]?.id ??
+          createdRes?.data?.configurations?.[0]?.id ??
+          createdRes?.data?.variants?.[0]?.id ??
           null;
         if (newId) setCreatedPropertyId(newId);
         if (newVariantId) setCreatedVariantId(newVariantId);
       }
-      const savedDraft = savePropertyDraft({
-        ...mapFormStateToDraft(form, currentStep),
-        draftId: activeDraftId ?? undefined,
-      });
-      setActiveDraftId(savedDraft.draftId ?? null);
-      persistAutosavedPostProperty(savedDraft);
       toast.success("Draft saved to database! You can resume it anytime under Drafts.");
     } catch (err) {
-      const { message } = parseApiError(err, "Could not save draft to database.");
-      toast.error(message);
+      const extracted = parseApiError(err, "Could not save draft to database.");
+      setSubmitError(extracted);
+      if (extracted.status === 403) {
+        toast("Draft saved locally! Complete KYC verification to sync drafts to the server.");
+      } else {
+        toast.error(extracted.message);
+      }
     }
   };
 
@@ -596,20 +614,14 @@ function PostPropertyWizard({
 
     try {
       const existingPropertyId = isEditMode && editId ? editId : createdPropertyId;
-      console.log("API Request:", {
-        uiCategory: form.propertyCategory,
-        uiSubtype: form.selectedSubtype,
-        endpoint: existingPropertyId ? `PATCH /properties/${existingPropertyId}` : "POST /properties",
-        payload,
-      });
       const response = existingPropertyId
         ? await updateProperty.mutateAsync({ id: existingPropertyId, payload })
         : await createProperty.mutateAsync(payload);
-      console.log("API Response:", response);
 
       const savedPropertyId = response?.data?.id || existingPropertyId;
       const savedVariantId =
-        (response as { data?: { variants?: Array<{ id?: string }> } })?.data?.variants?.[0]?.id ||
+        response?.data?.configurations?.[0]?.id ||
+        response?.data?.variants?.[0]?.id ||
         initialVariantId ||
         createdVariantId;
       if (!editId && savedPropertyId && !createdPropertyId) {
@@ -619,15 +631,23 @@ function PostPropertyWizard({
         setCreatedVariantId(savedVariantId);
       }
 
-      if (existingPropertyId && savedVariantId && payload.variants[0]) {
+      if (existingPropertyId && savedVariantId && payload.configurations[0]) {
         try {
           await propertyApi.updateVariant(
             existingPropertyId,
             savedVariantId,
-            payload.variants[0]
+            payload.configurations[0]
           );
         } catch {
-          // Non-fatal if updateProperty already persisted primary variant fields
+          // Non-fatal if updateProperty already persisted primary configuration fields
+        }
+      }
+
+      if (savedPropertyId && !isEditMode) {
+        try {
+          await propertyApi.updatePropertyStatus(savedPropertyId, "PUBLISHED");
+        } catch {
+          // Newly created listing stays in DRAFT if seller verification/publish gate rejects status change
         }
       }
 
@@ -702,19 +722,22 @@ function PostPropertyWizard({
         }
       }
 
-      if (savedPropertyId && savedVariantId && (uploadedBrochureUrl || uploadedFloorPlanUrl)) {
-        await propertyApi.updateVariant(savedPropertyId, savedVariantId, {
-          ...(uploadedBrochureUrl ? { brochure: uploadedBrochureUrl } : {}),
-          ...(uploadedFloorPlanUrl
-            ? {
-                floorPlans: [
-                  {
-                    url: uploadedFloorPlanUrl,
-                    title: uploadedFloorPlan?.name || "Floor Plan",
-                  },
-                ],
-              }
-            : {}),
+      if (savedPropertyId && (uploadedBrochureUrl || uploadedFloorPlanUrl)) {
+        await updateProperty.mutateAsync({
+          id: savedPropertyId,
+          payload: {
+            ...(uploadedBrochureUrl ? { brochure: uploadedBrochureUrl } : {}),
+            ...(uploadedFloorPlanUrl
+              ? {
+                  floorPlans: [
+                    {
+                      url: uploadedFloorPlanUrl,
+                      title: uploadedFloorPlan?.name || "Floor Plan",
+                    },
+                  ],
+                }
+              : {}),
+          } as Partial<ReturnType<typeof buildCreatePropertyPayload>>,
         });
       }
 
@@ -724,7 +747,7 @@ function PostPropertyWizard({
           name: videoFile.name,
           size: videoFile.size,
           length: 30,
-          propertyId: savedPropertyId,
+          listingId: savedPropertyId,
         });
         const uploadTarget =
           presignRes?.data?.uploadUrl ||
@@ -756,7 +779,11 @@ function PostPropertyWizard({
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err: unknown) {
       const extracted = parseApiError(err, "Could not publish property. Please try again.");
-      console.error("API Error:", extracted, err);
+      if (extracted.status && extracted.status >= 400 && extracted.status < 500) {
+        console.warn("API Error:", extracted.status, extracted.message);
+      } else {
+        console.error("API Error:", extracted, err);
+      }
       setSubmitError(extracted);
       toast.error(extracted.message);
     } finally {
@@ -1001,6 +1028,8 @@ function PostPropertyWizard({
               uploadedBrochure={uploadedBrochure}
               onChange={updateForm}
               onDomainChange={handleDomainChange}
+              onListingTypeChange={handleListingTypeChange}
+              onTransactionTypeChange={handleTransactionTypeChange}
               onSelectPhoto={setSelectedPhotoId}
               onTriggerPhotoUpload={() => fileInputRef.current?.click()}
               onDropPhotos={appendPhotoFiles}
@@ -1217,8 +1246,10 @@ const PortalPostProperty = ({
     if (isEditMode && editDetailQuery.data) {
       const primaryVariant =
         editDetailQuery.data.variants?.[0] ?? editDetailQuery.data.variant;
-      const existingFloorPlan = primaryVariant?.floorPlans?.[0];
-      const existingBrochureUrl = primaryVariant?.brochure;
+      const existingFloorPlan =
+        primaryVariant?.floorPlans?.[0] ?? editDetailQuery.data.floorPlans?.[0];
+      const existingBrochureUrl =
+        primaryVariant?.brochure ?? editDetailQuery.data.brochure;
       return {
         key: `edit-${editId}`,
         initialVariantId: primaryVariant?.id ?? null,

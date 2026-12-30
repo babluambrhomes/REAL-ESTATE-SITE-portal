@@ -79,6 +79,8 @@ const AREA_UNIT_LABELS: Record<PostPropertyFormState["areaUnit"], string> = {
   sqft: "sq.ft",
   sqyd: "sq.yd",
   sqmt: "sq.m",
+  hectare: "hectare",
+  acre: "acre",
 };
 
 const INCLUSION_LABEL_BY_KEY = new Map<string, string>([
@@ -281,10 +283,10 @@ export function PropertyPreviewView() {
 
   const handleDownloadBrochure = async () => {
     if (!resolved) return;
-    if (resolved.propertyId && resolved.primaryVariantId && propertyApi.isUUID(resolved.propertyId)) {
+    if (resolved.propertyId && propertyApi.isUUID(resolved.propertyId)) {
       setDownloadingBrochure(true);
       try {
-        const blob = await propertyApi.getBrochure(resolved.propertyId, resolved.primaryVariantId);
+        const blob = await propertyApi.getBrochure(resolved.propertyId);
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;

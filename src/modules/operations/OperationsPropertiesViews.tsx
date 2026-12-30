@@ -119,7 +119,7 @@ export function OperationsPropertiesView({ mode }: OperationsPropertiesViewProps
       }
 
       if (typeFilter !== "ALL") {
-        const pt = (p.propertyType || "").toUpperCase();
+        const pt = (p.listingType || p.propertyType || "").toUpperCase();
         if (typeFilter === "COMMERCIAL" && !pt.includes("COMMERCIAL")) return false;
         if (typeFilter === "PLOT" && !pt.includes("PLOT") && !pt.includes("LAND")) return false;
         if (typeFilter === "RESIDENTIAL" && (pt.includes("COMMERCIAL") || pt.includes("PLOT"))) return false;
@@ -129,7 +129,7 @@ export function OperationsPropertiesView({ mode }: OperationsPropertiesViewProps
       return (
         p.title.toLowerCase().includes(q) ||
         (p.city || "").toLowerCase().includes(q) ||
-        (p.propertyCode || "").toLowerCase().includes(q)
+        (p.listingCode || p.propertyCode || "").toLowerCase().includes(q)
       );
     });
   }, [properties, mode, activeTab, typeFilter, search]);
@@ -144,7 +144,7 @@ export function OperationsPropertiesView({ mode }: OperationsPropertiesViewProps
 
   const handleExportCsv = () => {
     const rows = filteredProperties.map((p) =>
-      `"${p.title.replace(/"/g, '""')}","${p.propertyType || ""}","${p.verificationStatus || ""}","${p.listingStatus || ""}"`
+      `"${p.title.replace(/"/g, '""')}","${p.listingType || p.propertyType || ""}","${p.verificationStatus || ""}","${p.listingStatus || ""}"`
     );
     const blob = new Blob([["Title,Type,Verification,Status", ...rows].join("\n")], {
       type: "text/csv;charset=utf-8;",
@@ -320,10 +320,23 @@ export function OperationsPropertiesView({ mode }: OperationsPropertiesViewProps
               ) : (
                 filteredProperties.map((prop) => {
                   const firstVar = prop.variants?.[0];
+                  const firstConfig = prop.configurations?.[0];
+                  const cfgBedrooms =
+                    firstVar?.bedrooms ??
+                    firstConfig?.apartmentDetails?.bedrooms ??
+                    firstConfig?.villaDetails?.bedrooms ??
+                    firstConfig?.houseDetails?.bedrooms;
                   const thumbUrl = resolvePropertyImageUrl(
                     prop.featuredImage || firstVar?.images?.[0]?.url
                   );
-                  const priceNum = Number(firstVar?.price ?? 0);
+                  const priceNum = Number(
+                    prop.minPrice ??
+                      firstVar?.price ??
+                      firstConfig?.saleDetails?.price ??
+                      firstConfig?.rentDetails?.monthlyRent ??
+                      firstConfig?.leaseDetails?.leaseAmount ??
+                      0
+                  );
                   const sellerName =
                     prop.organization?.name ||
                     [prop.user?.person?.firstName, prop.user?.person?.lastName]
@@ -360,8 +373,8 @@ export function OperationsPropertiesView({ mode }: OperationsPropertiesViewProps
                               {prop.title}
                             </div>
                             <div className="text-[10.5px] text-slate-500">
-                              {firstVar?.bedrooms ? `${firstVar.bedrooms} BHK • ` : ""}
-                              {prop.propertyType || "Property"}
+                              {cfgBedrooms ? `${cfgBedrooms} BHK • ` : ""}
+                              {prop.listingType || prop.propertyType || "Property"}
                             </div>
                             {priceNum > 0 && (
                               <div className="text-[10.5px] font-bold text-[#0B132B]">
@@ -372,7 +385,7 @@ export function OperationsPropertiesView({ mode }: OperationsPropertiesViewProps
                         </div>
                       </td>
                       <td className="py-3 px-3 font-medium text-slate-700">{sellerName}</td>
-                      <td className="py-3 px-3 text-slate-600">{prop.propertyType || "Residential"}</td>
+                      <td className="py-3 px-3 text-slate-600">{prop.listingType || prop.propertyType || "Residential"}</td>
                       {mode === "approvals" && (
                         <td className="py-3 px-3 text-slate-600">{formatShortDate(prop.createdAt)}</td>
                       )}
@@ -448,7 +461,7 @@ export function OperationsPropertiesView({ mode }: OperationsPropertiesViewProps
             <div className="space-y-1 text-xs">
               <div className="font-bold text-[#0B132B] text-sm">{reviewTarget.title}</div>
               <div className="text-slate-500">
-                {reviewTarget.propertyType} • {reviewTarget.city || "India"}
+                {reviewTarget.listingType || reviewTarget.propertyType} • {reviewTarget.city || "India"}
               </div>
               <div className="text-slate-500">
                 Verification: <strong>{reviewTarget.verificationStatus || "PENDING"}</strong> • Listing:{" "}

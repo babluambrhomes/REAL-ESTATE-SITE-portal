@@ -1,15 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ExternalLink, Home, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ExternalLink,
+  Home,
+  LogOut,
+  Mail,
+  RefreshCw,
+  ShieldAlert,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { updateUser } from "@/store/auth.slice";
 import { hydrateWorkspaces } from "@/store/workspace.slice";
 import { authApi } from "@/modules/auth/auth.api";
-import { extractUserFromProfileResponse, userApi } from "@/modules/account/user.api";
+import {
+  extractUserFromProfileResponse,
+  userApi,
+  userInvitationsApi,
+  type PendingWorkspaceInvitation,
+} from "@/modules/account/user.api";
 import { logoutPortalSession } from "@/modules/auth/auth.mutations";
+import { getApiErrorMessage } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import {
   getLastAllowedPortalPath,
@@ -32,9 +47,38 @@ export default function UnauthorizedPage() {
   const { userScope, canPath, isReady } = usePermissions();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const [orgInvitations, setOrgInvitations] = useState<PendingWorkspaceInvitation[]>([]);
+  const [platformInvitations, setPlatformInvitations] = useState<PendingWorkspaceInvitation[]>([]);
+  const [inviteToken, setInviteToken] = useState("");
+  const [inviteScope, setInviteScope] = useState<"organization" | "platform">("organization");
+  const [acceptingInvite, setAcceptingInvite] = useState(false);
+
   const accountLabel = user?.email || user?.phone || null;
   const noWorkspaceAssigned =
     isAuthenticated && isReady && !userScope && workspaces.length === 0;
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    Promise.allSettled([
+      userInvitationsApi.listMyOrganizationInvitations(),
+      userInvitationsApi.listMyPlatformInvitations(),
+    ]).then(([orgRes, platRes]) => {
+      if (!active) return;
+      if (orgRes.status === "fulfilled" && Array.isArray(orgRes.value?.data)) {
+        setOrgInvitations(orgRes.value.data);
+      }
+      if (platRes.status === "fulfilled" && Array.isArray(platRes.value?.data)) {
+        setPlatformInvitations(platRes.value.data);
+        if (platRes.value.data.length > 0 && !(orgRes.status === "fulfilled" && orgRes.value?.data?.length)) {
+          setInviteScope("platform");
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const resolveHomePath = (): string | null => {
     const scopeHome = getScopeHomePath(userScope);
@@ -94,8 +138,8 @@ export default function UnauthorizedPage() {
     handleGoHome();
   };
 
-  const handleRefreshWorkspace = async () => {
-    if (!isAuthenticated || isRefreshing) return;
+  const handleRefreshWorkspace = async (): Promise<boolean> => {
+    if (!isAuthenticated || isRefreshing) return false;
 
     try {
       setIsRefreshing(true);
@@ -129,16 +173,42 @@ export default function UnauthorizedPage() {
       if (nextHome !== "/unauthorized") {
         toast.success("Workspace loaded successfully.");
         router.replace(nextHome);
-        return;
+        return true;
       }
 
       toast.error(
-        "No workspace found yet. Please complete Seller onboarding first."
+        "No workspace found yet. Please complete Seller onboarding or accept an invitation."
       );
+      return false;
     } catch {
       toast.error("Failed to refresh workspace. Please try again.");
+      return false;
     } finally {
       setIsRefreshing(false);
+    }
+  };
+
+  const handleAcceptInviteToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedToken = inviteToken.trim();
+    if (cleanedToken.length < 16) {
+      toast.error("Please paste a valid invitation token.");
+      return;
+    }
+    setAcceptingInvite(true);
+    try {
+      if (inviteScope === "platform") {
+        await userInvitationsApi.acceptPlatformInvitation(cleanedToken);
+      } else {
+        await userInvitationsApi.acceptOrganizationInvitation(cleanedToken);
+      }
+      toast.success("Invitation accepted! Loading your workspace...");
+      setInviteToken("");
+      await handleRefreshWorkspace();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Could not accept invitation."));
+    } finally {
+      setAcceptingInvite(false);
     }
   };
 
@@ -147,6 +217,8 @@ export default function UnauthorizedPage() {
     toast.success("Logged out successfully");
     router.replace("/login");
   };
+
+  const pendingCount = orgInvitations.length + platformInvitations.length;
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-[#F4F7FB] px-4 py-10 font-jakarta antialiased">
@@ -164,7 +236,7 @@ export default function UnauthorizedPage() {
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-500">
           {noWorkspaceAssigned
-            ? "Your account is signed in, but no Seller, Organization, or Operations workspace is assigned yet. Complete Seller onboarding on the main site, then refresh."
+            ? "Your account is signed in, but no Seller, Organization, or Operations workspace is assigned yet. Complete Seller onboarding or accept an invitation below."
             : "You don't have permission to view this page with your current workspace or account."}
         </p>
 
@@ -177,7 +249,93 @@ export default function UnauthorizedPage() {
           </div>
         )}
 
-        <div className="mt-7 flex flex-col gap-3">
+        {isAuthenticated && (pendingCount > 0 || noWorkspaceAssigned) && (
+          <div className="mt-5 rounded-xl border border-blue-100 bg-[#F4F8FF] p-4 text-left space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B132B]">
+                <Mail size={14} className="text-[#1865F2]" />
+                Workspace Invitations
+              </span>
+              {pendingCount > 0 && (
+                <span className="rounded-full bg-[#1865F2] px-2 py-0.5 text-[10px] font-bold text-white">
+                  {pendingCount} Pending
+                </span>
+              )}
+            </div>
+
+            {orgInvitations.map((inv) => (
+              <div
+                key={inv.id}
+                className="rounded-lg border border-blue-200/70 bg-white px-3 py-2 text-[11px] text-slate-600"
+              >
+                <div className="font-semibold text-[#0B132B]">
+                  {inv.organization?.name || "Organization Invite"}
+                </div>
+                <div>
+                  Role: {inv.role?.roleName || inv.role?.name || "Member"}
+                </div>
+              </div>
+            ))}
+
+            {platformInvitations.map((inv) => (
+              <div
+                key={inv.id}
+                className="rounded-lg border border-blue-200/70 bg-white px-3 py-2 text-[11px] text-slate-600"
+              >
+                <div className="font-semibold text-[#0B132B]">
+                  Roofin Operations Invite
+                </div>
+                <div>Email: {inv.email}</div>
+              </div>
+            ))}
+
+            <form onSubmit={handleAcceptInviteToken} className="space-y-2 pt-1">
+              <div className="flex gap-1.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setInviteScope("organization")}
+                  className={`flex-1 rounded-lg border py-1.5 cursor-pointer ${
+                    inviteScope === "organization"
+                      ? "border-[#1865F2] bg-white text-[#1865F2]"
+                      : "border-transparent text-slate-500"
+                  }`}
+                >
+                  Organization
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInviteScope("platform")}
+                  className={`flex-1 rounded-lg border py-1.5 cursor-pointer ${
+                    inviteScope === "platform"
+                      ? "border-[#1865F2] bg-white text-[#1865F2]"
+                      : "border-transparent text-slate-500"
+                  }`}
+                >
+                  Operations
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={inviteToken}
+                  onChange={(e) => setInviteToken(e.target.value)}
+                  placeholder="Paste invite token..."
+                  className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-[#0B132B] focus:border-[#1865F2] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={acceptingInvite}
+                  className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#1865F2] px-3 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60 cursor-pointer"
+                >
+                  <CheckCircle2 size={13} />
+                  {acceptingInvite ? "..." : "Accept"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        <div className="mt-6 flex flex-col gap-3">
           {noWorkspaceAssigned ? (
             <>
               <button

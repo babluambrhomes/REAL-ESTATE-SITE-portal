@@ -1,8 +1,160 @@
-import type { PortalPropertyRecord, PropertyDraft } from "@/types";
+import type {
+  CreatePropertyVariantInput,
+  ListingConfigurationRecord,
+  ListingDetailSection,
+  PortalPropertyRecord,
+  PropertyDraft,
+} from "@/types";
 
 export const PROPERTY_DRAFTS_STORAGE_KEY = "roofin_post_property_drafts";
 export const LEGACY_PROPERTY_DRAFT_KEY = "roofin_post_property_draft";
 export const PROPERTY_DRAFT_EVENT = "roofin-draft-updated";
+
+function pickConfigDetailSection(
+  cfg?: ListingConfigurationRecord | null
+): ListingDetailSection {
+  if (!cfg) return {};
+  return (
+    cfg.apartmentDetails ??
+    cfg.villaDetails ??
+    cfg.houseDetails ??
+    cfg.builderFloorDetails ??
+    cfg.penthouseDetails ??
+    cfg.studioDetails ??
+    cfg.pgRoomDetails ??
+    cfg.coLivingDetails ??
+    cfg.plotDetails ??
+    cfg.agriculturalLandDetails ??
+    cfg.farmHouseDetails ??
+    cfg.commercialDetails ??
+    cfg.flatDetails ??
+    cfg.pgDetails ??
+    cfg
+  );
+}
+
+/**
+ * Normalize a backend Listing record (`listingType`, `listingStatus`, `configurations`)
+ * so UI components can read both modern configuration fields and legacy flat `variants` fields uniformly.
+ */
+export function normalizeListingRecord<T extends PortalPropertyRecord>(raw: T): T {
+  const configs = Array.isArray(raw.configurations) ? raw.configurations : [];
+  const rawImages = Array.isArray(raw.images)
+    ? raw.images
+        .map((img) => (typeof img === "string" ? { url: img } : img))
+        .filter((img) => Boolean(img?.url || img?.imageUrl))
+    : [];
+
+  const normalizedVariants: NonNullable<PortalPropertyRecord["variants"]> =
+    Array.isArray(raw.variants) && raw.variants.length > 0
+      ? raw.variants
+      : configs.map((cfg) => {
+          const detail = pickConfigDetailSection(cfg);
+          const salePrice = cfg.saleDetails?.price ?? cfg.price;
+          const rentPrice = cfg.rentDetails?.monthlyRent;
+          const leasePrice = cfg.leaseDetails?.leaseAmount;
+          const resolvedPrice =
+            salePrice ?? rentPrice ?? leasePrice;
+          const resolvedArea =
+            detail.totalArea ?? detail.builtUpArea ?? detail.plotArea ?? detail.carpetArea;
+          const resolvedAreaUnit =
+            detail.totalAreaUnit ?? detail.builtUpAreaUnit ?? detail.plotAreaUnit ?? detail.carpetAreaUnit;
+          return {
+            id: cfg.id,
+            variantName: cfg.variantName,
+            transactionTypes: cfg.transactionTypes,
+            bedrooms: detail.bedrooms,
+            bathrooms: detail.bathrooms,
+            balconies: detail.balconies,
+            totalArea: resolvedArea !== undefined ? Number(resolvedArea) : undefined,
+            totalAreaUnit:
+              resolvedAreaUnit === "sqyd" ||
+              resolvedAreaUnit === "sqmt" ||
+              resolvedAreaUnit === "hectare" ||
+              resolvedAreaUnit === "acre"
+                ? resolvedAreaUnit
+                : "sqft",
+            floorNumber: detail.floorNumber,
+            totalFloors: detail.totalFloors,
+            furnishingStatus: detail.furnishingStatus as CreatePropertyVariantInput["furnishingStatus"],
+            furnishingItems: detail.furnishingItems,
+            availabilityStatus:
+              detail.availabilityStatus as CreatePropertyVariantInput["availabilityStatus"],
+            facing: detail.facing,
+            towerName: detail.towerName,
+            societyName: detail.societyName,
+            price: resolvedPrice !== undefined ? Number(resolvedPrice) : undefined,
+            mrpPrice:
+              cfg.saleDetails?.mrpPrice !== undefined
+                ? Number(cfg.saleDetails.mrpPrice)
+                : cfg.mrpPrice !== undefined
+                  ? Number(cfg.mrpPrice)
+                  : undefined,
+            pricePerSqft:
+              cfg.saleDetails?.pricePerSqft !== undefined
+                ? Number(cfg.saleDetails.pricePerSqft)
+                : undefined,
+            maintenanceCharges: Number(
+              cfg.saleDetails?.maintenanceCharges ??
+                cfg.rentDetails?.maintenanceCharges ??
+                cfg.leaseDetails?.maintenanceCharges ??
+                cfg.maintenanceCharges ??
+                0
+            ) || undefined,
+            bookingAmount: Number(
+              cfg.saleDetails?.bookingAmount ??
+                cfg.rentDetails?.bookingAmount ??
+                cfg.bookingAmount ??
+                0
+            ) || undefined,
+            otherCharges: Number(
+              cfg.saleDetails?.otherCharges ?? cfg.otherCharges ?? 0
+            ) || undefined,
+            saleDetails: cfg.saleDetails
+              ? { price: Number(cfg.saleDetails.price ?? 0) }
+              : undefined,
+            rentDetails: cfg.rentDetails
+              ? { monthlyRent: Number(cfg.rentDetails.monthlyRent ?? 0) }
+              : undefined,
+            leaseDetails: cfg.leaseDetails
+              ? { leaseAmount: Number(cfg.leaseDetails.leaseAmount ?? 0) }
+              : undefined,
+            images: cfg.images?.length ? cfg.images : rawImages,
+            floorPlans: cfg.floorPlans?.length ? cfg.floorPlans : raw.floorPlans,
+            brochure: cfg.brochure ?? raw.brochure ?? null,
+            marketOutlook: cfg.marketOutlook ?? raw.marketOutlook,
+            seoKeywords: cfg.seoKeywords ?? raw.metaKeywords,
+          };
+        });
+
+  const primaryVariant = normalizedVariants[0] ?? raw.variant;
+  const primaryConfig = configs[0];
+  const inferredTx =
+    raw.transactionType ??
+    primaryConfig?.transactionTypes?.[0] ??
+    (primaryConfig?.rentDetails
+      ? "RENT"
+      : primaryConfig?.leaseDetails
+        ? "LEASE"
+        : "SALE");
+
+  return {
+    ...raw,
+    propertyCode: raw.propertyCode ?? raw.listingCode,
+    propertyType: raw.propertyType ?? raw.listingType,
+    listingType: raw.listingType ?? raw.propertyType,
+    listingStatus: raw.listingStatus ?? raw.propertyStatus,
+    propertyStatus: raw.propertyStatus ?? raw.listingStatus,
+    transactionType: inferredTx,
+    minPrice: raw.minPrice ?? primaryVariant?.price,
+    featuredImage:
+      raw.featuredImage ??
+      rawImages.find((i) => i.isFeatured)?.url ??
+      rawImages[0]?.url,
+    variants: normalizedVariants,
+    variant: raw.variant ?? primaryVariant,
+  };
+}
 
 export function isPropertyLive(
   prop?: Pick<PortalPropertyRecord, "propertyStatus" | "listingStatus" | "verificationStatus"> | null
@@ -13,8 +165,11 @@ export function isPropertyLive(
   const verification = (prop.verificationStatus || "").toUpperCase();
 
   if (verification && verification !== "VERIFIED") return false;
-  if (listing && listing !== "PUBLISHED") return false;
-  return status === "AVAILABLE" || status === "ACTIVE";
+  if (listing) {
+    if (listing !== "PUBLISHED" && listing !== "UNDER_OFFER") return false;
+    return !status || status === "AVAILABLE" || status === "ACTIVE" || status === "PUBLISHED";
+  }
+  return status === "AVAILABLE" || status === "ACTIVE" || status === "PUBLISHED";
 }
 
 export function isUnoptimizedPropertyImage(src: string): boolean {
@@ -200,6 +355,7 @@ export function normalizePropertyStatus(
 
   if (upper === "SOLD") return "Sold";
   if (upper === "RENTED" || upper === "LEASED") return "Rented";
+  if (upperListing === "PAUSED") return "Under Review";
   if (upperVerification && upperVerification !== "VERIFIED") {
     return "Under Review";
   }
@@ -219,35 +375,39 @@ export function normalizePropertyStatus(
 }
 
 export function mapApiPropertyToListItem(record: PortalPropertyRecord): PropertyListItem {
+  const normalized = normalizeListingRecord(record);
   const numericPrice = Number(
-    record.minPrice ?? record.variant?.price ?? record.variants?.[0]?.price ?? 0
+    normalized.minPrice ??
+      normalized.variant?.price ??
+      normalized.variants?.[0]?.price ??
+      0
   );
-  const locationParts = [record.city, record.state].filter(Boolean);
+  const locationParts = [normalized.city, normalized.state].filter(Boolean);
 
   return {
-    id: record.id,
-    slug: record.slug,
-    title: record.title,
-    subtitle: record.addressLine || record.city || "Address not specified",
+    id: normalized.id,
+    slug: normalized.slug,
+    title: normalized.title,
+    subtitle: normalized.addressLine || normalized.city || "Address not specified",
     price: formatPriceInr(numericPrice),
     status: normalizePropertyStatus(
-      record.propertyStatus,
-      record.listingStatus,
-      record.verificationStatus
+      normalized.propertyStatus,
+      normalized.listingStatus,
+      normalized.verificationStatus
     ),
-    rawStatus: record.propertyStatus,
-    transactionType: record.transactionType,
-    propertyType: record.propertyType,
-    views: String(record.viewsCount ?? 0),
-    leads: String(record.likesCount ?? 0),
+    rawStatus: normalized.listingStatus ?? normalized.propertyStatus,
+    transactionType: normalized.transactionType,
+    propertyType: normalized.listingType ?? normalized.propertyType,
+    views: String(normalized.viewsCount ?? 0),
+    leads: String(normalized.likesCount ?? 0),
     location: locationParts.join(", ") || "Location not set",
-    city: record.city || "",
+    city: normalized.city || "",
     image: resolvePropertyImageUrl(
-      record.featuredImage ||
-        record.variant?.images?.[0]?.url ||
-        record.variants?.[0]?.images?.[0]?.url
+      normalized.featuredImage ||
+        normalized.variant?.images?.[0]?.url ||
+        normalized.variants?.[0]?.images?.[0]?.url
     ),
-    primaryVariantId: record.variants?.[0]?.id ?? record.variant?.id,
+    primaryVariantId: normalized.variants?.[0]?.id ?? normalized.variant?.id,
   };
 }
 

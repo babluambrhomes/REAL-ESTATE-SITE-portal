@@ -30,6 +30,8 @@ interface ReviewStepProps {
   uploadedBrochure: UploadedMediaFile | null;
   onChange: <K extends keyof PostPropertyFormState>(key: K, value: PostPropertyFormState[K]) => void;
   onDomainChange: (domain: PropertyDomainType) => void;
+  onListingTypeChange?: (listingType: string) => void;
+  onTransactionTypeChange?: (transactionType: string) => void;
   onSelectPhoto: (id: string) => void;
   onTriggerPhotoUpload: () => void;
   onDropPhotos: (files: FileList) => void;
@@ -59,6 +61,8 @@ export function ReviewStep({
   uploadedBrochure,
   onChange,
   onDomainChange,
+  onListingTypeChange,
+  onTransactionTypeChange,
   onSelectPhoto,
   onTriggerPhotoUpload,
   onDropPhotos,
@@ -271,6 +275,8 @@ export function ReviewStep({
         isReviewMode
         onChange={onChange}
         onDomainChange={onDomainChange}
+        onListingTypeChange={onListingTypeChange}
+        onTransactionTypeChange={onTransactionTypeChange}
       />
 
       <LocationStep form={form} onChange={onChange} />

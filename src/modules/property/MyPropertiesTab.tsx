@@ -253,11 +253,7 @@ export function MyPropertiesTab({
       : prop.transactionType === "RENT"
         ? "Rented"
         : "Sold";
-    const nextApiStatus = isCurrentlyClosed
-      ? "AVAILABLE"
-      : prop.transactionType === "RENT"
-        ? "RENTED"
-        : "SOLD";
+    const nextApiStatus = isCurrentlyClosed ? "PUBLISHED" : "PAUSED";
 
     if (propertyApi.isUUID(prop.id)) {
       try {
@@ -284,12 +280,12 @@ export function MyPropertiesTab({
   };
 
   const handleDownloadBrochure = async (prop: PropertyListItem) => {
-    if (!propertyApi.isUUID(prop.id) || !prop.primaryVariantId) {
+    if (!propertyApi.isUUID(prop.id)) {
       toast.error("Brochure PDF is unavailable for this listing yet.");
       return;
     }
     try {
-      const blob = await propertyApi.getBrochure(prop.id, prop.primaryVariantId);
+      const blob = await propertyApi.getBrochure(prop.id);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

@@ -151,7 +151,10 @@ export function OperationsRevenueView({ mode }: OperationsRevenueViewProps) {
         billingCycle: planCycle,
         price: Number(planPrice) || 0,
         currency: "INR",
-        limits: { propertyListings: Number(planListingLimit) || 5 },
+        limits: {
+          ...(editingPlan?.limits ?? {}),
+          activeListings: Number(planListingLimit) || 5,
+        },
         isActive: true,
       };
       if (editingPlan) {
@@ -272,7 +275,9 @@ export function OperationsRevenueView({ mode }: OperationsRevenueViewProps) {
     setPlanTarget(plan.target === "ORGANIZATION" ? "ORGANIZATION" : "INDIVIDUAL");
     setPlanCycle(plan.billingCycle === "YEARLY" ? "YEARLY" : "MONTHLY");
     setPlanPrice(String(plan.price ?? 0));
-    setPlanListingLimit(String(plan.limits?.propertyListings ?? 5));
+    setPlanListingLimit(
+      String(plan.limits?.activeListings ?? plan.limits?.propertyListings ?? 5)
+    );
     setPlanModalOpen(true);
   };
 
@@ -532,7 +537,10 @@ export function OperationsRevenueView({ mode }: OperationsRevenueViewProps) {
                       <span className="text-[11px] text-slate-400 ml-1">/ {plan.billingCycle}</span>
                     </div>
                     <span className="text-[11px] font-semibold text-slate-600">
-                      Listings: {plan.limits?.propertyListings ?? "Unlimited"}
+                      Listings:{" "}
+                      {plan.limits?.activeListings ??
+                        plan.limits?.propertyListings ??
+                        "Unlimited"}
                     </span>
                   </div>
                 </div>

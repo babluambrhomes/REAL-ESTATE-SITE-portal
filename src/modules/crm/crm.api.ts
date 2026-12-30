@@ -20,6 +20,10 @@ export interface ApiFollowUp {
     id?: string;
     name?: string;
     phone?: string;
+    listing?: {
+      id?: string;
+      title?: string;
+    } | null;
     property?: {
       id?: string;
       title?: string;
@@ -33,7 +37,14 @@ export interface ApiCommonQuestion {
   answer?: string | null;
   status: `${CommonQuestionStatus}` | string;
   type?: string;
+  listingId?: string | null;
   propertyId?: string | null;
+  listing?: {
+    id?: string;
+    title?: string;
+    city?: string;
+    listingType?: string;
+  } | null;
   property?: {
     id?: string;
     title?: string;
@@ -71,6 +82,14 @@ export interface ApiEnquiry {
   endTime?: string | null;
   createdAt: string;
   followUps?: ApiFollowUp[];
+  listing?: {
+    id: string;
+    title: string;
+    city?: string;
+    listingType?: string;
+    minPrice?: number | string;
+    featuredImage?: string | null;
+  } | null;
   property?: {
     id: string;
     title: string;
@@ -93,10 +112,43 @@ export interface ApiSiteVisit {
   phone?: string;
   email?: string;
   createdAt: string;
+  listing?: {
+    id: string;
+    title: string;
+    city?: string;
+  } | null;
   property?: {
     id: string;
     title: string;
     city?: string;
+  };
+}
+
+function normalizeListingOnLead<
+  T extends {
+    listing?: { id: string; title: string; city?: string; listingType?: string; minPrice?: number | string; featuredImage?: string | null } | null;
+    property?: { id: string; title: string; city?: string; propertyType?: string; minPrice?: number | string; featuredImage?: string | null };
+  },
+>(item: T): T {
+  if (!item || item.property || !item.listing) return item;
+  return {
+    ...item,
+    property: {
+      id: item.listing.id,
+      title: item.listing.title,
+      city: item.listing.city,
+      propertyType: item.listing.listingType,
+      minPrice: item.listing.minPrice,
+      featuredImage: item.listing.featuredImage,
+    },
+  };
+}
+
+function normalizeQuestionItem(q: ApiCommonQuestion): ApiCommonQuestion {
+  return {
+    ...q,
+    propertyId: q.propertyId ?? q.listingId ?? null,
+    property: q.property ?? (q.listing ? { id: q.listing.id, title: q.listing.title, city: q.listing.city } : null),
   };
 }
 
@@ -119,7 +171,13 @@ export const crmApi = {
         "/lead-inquiries/manage",
         { params: params?.limit ? { ...params, limit: Math.min(params.limit, 50) } : params }
       )
-      .then((res) => res.data),
+      .then((res) => {
+        const body = res.data;
+        if (Array.isArray(body?.data?.data)) {
+          body.data.data = body.data.data.map(normalizeListingOnLead);
+        }
+        return body;
+      }),
 
   // Fetch single managed enquiry by ID
   getEnquiryById: (id: string) =>
@@ -127,7 +185,11 @@ export const crmApi = {
       .get<{ statusCode: number; success: boolean; data: ApiEnquiry }>(
         `/lead-inquiries/manage/${encodeURIComponent(id)}`
       )
-      .then((res) => res.data),
+      .then((res) => {
+        const body = res.data;
+        if (body?.data) body.data = normalizeListingOnLead(body.data);
+        return body;
+      }),
 
   // Get lead metrics & counts
   getEnquiryStats: () =>
@@ -173,7 +235,13 @@ export const crmApi = {
           },
         }
       )
-      .then((res) => res.data),
+      .then((res) => {
+        const body = res.data;
+        if (Array.isArray(body?.data?.data)) {
+          body.data.data = body.data.data.map(normalizeListingOnLead);
+        }
+        return body;
+      }),
 
   // Get site visit counts & stats
   getSellerSiteVisitStats: () =>
@@ -245,7 +313,12 @@ export const crmApi = {
     reminderTime?: string;
     message?: string;
   }) =>
-    apiClient.post("/follow-ups", data).then((res) => res.data),
+    apiClient
+      .post("/follow-ups", {
+        ...data,
+        reminderTime: data.reminderTime || data.followUpTime,
+      })
+      .then((res) => res.data),
 
   getFollowUp: (followUpId: string) =>
     apiClient.get(`/follow-ups/${encodeURIComponent(followUpId)}`).then((res) => res.data),
@@ -275,13 +348,25 @@ export const crmApi = {
 
   // Seller Buyer Questions (common-questions)
   listSellerQuestions: (params?: { status?: string; search?: string; page?: number; limit?: number }) =>
-    apiClient.get("/common-questions/seller", { params }).then((res) => res.data),
+    apiClient.get("/common-questions/seller", { params }).then((res) => {
+      const body = res.data;
+      if (Array.isArray(body?.data)) {
+        body.data = body.data.map(normalizeQuestionItem);
+      } else if (Array.isArray(body?.data?.data)) {
+        body.data.data = body.data.data.map(normalizeQuestionItem);
+      }
+      return body;
+    }),
 
   getSellerQuestionStats: () =>
     apiClient.get("/common-questions/seller/stats").then((res) => res.data),
 
   getSellerQuestion: (questionId: string) =>
-    apiClient.get(`/common-questions/seller/${questionId}`).then((res) => res.data),
+    apiClient.get(`/common-questions/seller/${questionId}`).then((res) => {
+      const body = res.data;
+      if (body?.data) body.data = normalizeQuestionItem(body.data);
+      return body;
+    }),
 
   answerSellerQuestion: (questionId: string, answer: string) =>
     apiClient

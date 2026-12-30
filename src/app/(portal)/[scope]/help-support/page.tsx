@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BarChart3,
@@ -14,40 +15,27 @@ import {
   FileText,
   Headphones,
   HelpCircle,
+  Loader2,
   Lock,
   Mail,
   MessageCircle,
-  Paperclip,
   Phone,
   Plus,
   Search,
-  Send,
+  Star,
   Users,
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { getApiErrorMessage, validateWithToast } from "@/helpers";
+import { supportTicketSchema } from "@/modules/account/account.schema";
+import {
+  supportApi,
+  type SellerSupportTicket,
+  type SupportTicketStatus,
+} from "@/modules/account/user.api";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
-
-interface TicketMessage {
-  id: string;
-  sender: "user" | "support" | "system";
-  senderName: string;
-  time: string;
-  text: string;
-  attachment?: string;
-}
-
-interface SupportTicket {
-  id: string;
-  subject: string;
-  category: string;
-  status: "In Progress" | "Resolved" | "Open";
-  createdAt: string;
-  lastUpdate: string;
-  assignedTo: string;
-  messages: TicketMessage[];
-}
 
 const POPULAR_ARTICLES = [
   {
@@ -76,29 +64,6 @@ const POPULAR_ARTICLES = [
       "Open Profile > Account & Security or Settings & Security to update your login password safely.",
   },
 ];
-
-const SUPPORT_STORAGE_KEY_PREFIX = "roofin_support_tickets_v1";
-
-function loadSupportTickets(key: string): SupportTicket[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveSupportTickets(key: string, tickets: SupportTicket[]): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(tickets));
-  } catch {
-    // Ignore storage quota issues
-  }
-}
 
 const HELP_TOPICS = [
   {
@@ -159,9 +124,48 @@ const HELP_TOPICS = [
   },
 ];
 
+function extractSupportList(res: unknown): SellerSupportTicket[] {
+  const payload = (res as { data?: SellerSupportTicket[] | { data?: SellerSupportTicket[] } })?.data;
+  if (Array.isArray(payload)) return payload;
+  if (payload && !Array.isArray(payload) && Array.isArray(payload.data)) {
+    return payload.data;
+  }
+  return [];
+}
+
+function formatDateLabel(raw?: string): string {
+  if (!raw) return "—";
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatStatusLabel(status?: SupportTicketStatus): string {
+  switch (status) {
+    case "IN_PROGRESS":
+      return "In Progress";
+    case "WAITING_ON_CUSTOMER":
+      return "Waiting on You";
+    case "RESOLVED":
+      return "Resolved";
+    case "CLOSED":
+      return "Closed";
+    case "REOPENED":
+      return "Reopened";
+    default:
+      return "Open";
+  }
+}
+
 export default function HelpSupportPage() {
+  const queryClient = useQueryClient();
+  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const user = useAppSelector((s) => s.auth.user);
-  const { workspace } = usePermissions();
+  const { workspace, organizationId } = usePermissions();
 
   const fullName =
     [user?.person?.firstName, user?.person?.lastName].filter(Boolean).join(" ") ||
@@ -169,34 +173,90 @@ export default function HelpSupportPage() {
     "Roofin Seller";
   const userEmail = user?.email || "";
   const userPhone = (user as { phone?: string } | null)?.phone || "+91 —";
-  const storageKey = `${SUPPORT_STORAGE_KEY_PREFIX}_${user?.id ?? "guest"}`;
 
-  const [tickets, setTickets] = useState<SupportTicket[]>(() => loadSupportTickets(storageKey));
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedArticle, setExpandedArticle] = useState<string | null>(null);
   const [rangeDays, setRangeDays] = useState(30);
+  const [referenceNow] = useState(() => Date.now());
 
   const [modalOpen, setModalOpen] = useState(false);
   const [reqName, setReqName] = useState(fullName);
   const [reqEmail, setReqEmail] = useState(userEmail);
   const [reqSubject, setReqSubject] = useState("");
-  const [reqCategory, setReqCategory] = useState("Lead / Property Enquiry");
+  const [reqCategory, setReqCategory] = useState("Getting Started");
   const [reqMessage, setReqMessage] = useState("");
 
-  const [replyText, setReplyText] = useState("");
-  const [replyFileName, setReplyFileName] = useState("");
-  const replyFileRef = useRef<HTMLInputElement>(null);
+  const [rating, setRating] = useState(5);
+  const [feedbackComment, setFeedbackComment] = useState("");
 
-  const persistTickets = (next: SupportTicket[]) => {
-    setTickets(next);
-    saveSupportTickets(storageKey, next);
-  };
+  const ticketsQuery = useQuery<SellerSupportTicket[]>({
+    queryKey: ["support", "tickets", "me", organizationId ?? "individual"],
+    enabled: isAuthenticated,
+    queryFn: async () => {
+      const res = await supportApi.listMyTickets({ page: 1, limit: 50 });
+      return extractSupportList(res);
+    },
+  });
+
+  const tickets = useMemo(() => ticketsQuery.data ?? [], [ticketsQuery.data]);
+
+  const filteredTickets = useMemo(() => {
+    const cutoff = referenceNow - rangeDays * 24 * 60 * 60 * 1000;
+    return tickets.filter((t) => {
+      if (!t.createdAt) return true;
+      const ms = new Date(t.createdAt).getTime();
+      return Number.isNaN(ms) || ms >= cutoff;
+    });
+  }, [tickets, rangeDays, referenceNow]);
 
   const activeTicket = useMemo(
     () => tickets.find((t) => t.id === selectedTicketId) ?? null,
     [tickets, selectedTicketId]
   );
+
+  const createTicketMutation = useMutation({
+    mutationFn: (payload: { subject: string; message: string; category?: string }) =>
+      supportApi.createTicket({
+        subject: payload.subject,
+        message: payload.message,
+        category: payload.category,
+        channel: "WEB",
+        ...(organizationId ? { organizationId } : {}),
+      }),
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ["support", "tickets", "me"] });
+      const created = res?.data;
+      setModalOpen(false);
+      setReqSubject("");
+      setReqMessage("");
+      if (created?.id) setSelectedTicketId(created.id);
+      toast.success(
+        created?.ticketNo
+          ? `Support ticket ${created.ticketNo} created!`
+          : "Support ticket created!"
+      );
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err, "Could not create support request."));
+    },
+  });
+
+  const feedbackMutation = useMutation({
+    mutationFn: (payload: { ticketId: string; rating: number; feedbackComment?: string }) =>
+      supportApi.submitFeedback(payload.ticketId, {
+        rating: payload.rating,
+        feedbackComment: payload.feedbackComment || undefined,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["support", "tickets", "me"] });
+      setFeedbackComment("");
+      toast.success("Thank you for rating our support!");
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err, "Could not submit feedback."));
+    },
+  });
 
   const filteredArticles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -209,108 +269,31 @@ export default function HelpSupportPage() {
 
   const handleSubmitTicket = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reqSubject.trim() || !reqMessage.trim()) {
-      toast.error("Please enter Subject and Message.");
-      return;
-    }
-    const nowStr = new Date().toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-    const timeStr = new Date().toLocaleTimeString("en-IN", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    const newId = `#RQ-${Math.floor(10000 + Math.random() * 89999)}`;
-    const ticket: SupportTicket = {
-      id: newId,
-      subject: reqSubject.trim(),
+    const validTicket = validateWithToast(supportTicketSchema, {
+      subject: reqSubject,
+      message: reqMessage,
       category: reqCategory,
-      status: "In Progress",
-      createdAt: nowStr,
-      lastUpdate: `${nowStr}, ${timeStr}`,
-      assignedTo: "Roofin Support Team",
-      messages: [
-        {
-          id: `${Date.now()}-1`,
-          sender: "user",
-          senderName: `${reqName.trim() || fullName} (You)`,
-          time: nowStr,
-          text: reqMessage.trim(),
-        },
-        {
-          id: `${Date.now()}-2`,
-          sender: "system",
-          senderName: "Ticket Update",
-          time: nowStr,
-          text: "Your Support Request Has Been Received And Assigned To Our Support Team. We Are Reviewing The Details And Will Get Back To You Shortly.",
-        },
-      ],
-    };
-
-    const next = [ticket, ...tickets];
-    persistTickets(next);
-    setModalOpen(false);
-    setReqSubject("");
-    setReqMessage("");
-    setSelectedTicketId(newId);
-    toast.success(`Support ticket ${newId} created!`);
-  };
-
-  const handleSendReply = () => {
-    if (!activeTicket || !replyText.trim()) return;
-    const nowStr = new Date().toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
     });
-    const updated = tickets.map((t) =>
-      t.id === activeTicket.id
-        ? {
-            ...t,
-            lastUpdate: nowStr,
-            messages: [
-              ...t.messages,
-              {
-                id: `${Date.now()}`,
-                sender: "user" as const,
-                senderName: `${fullName} (You)`,
-                time: nowStr,
-                text: replyText.trim(),
-                attachment: replyFileName || undefined,
-              },
-            ],
-          }
-        : t
-    );
-    persistTickets(updated);
-    setReplyText("");
-    setReplyFileName("");
-    toast.success("Reply sent to support team.");
-  };
-
-  const handleMarkResolved = () => {
-    if (!activeTicket) return;
-    const updated = tickets.map((t) =>
-      t.id === activeTicket.id
-        ? { ...t, status: "Resolved" as const }
-        : t
-    );
-    persistTickets(updated);
-    toast.success("Ticket marked as Resolved.");
+    if (!validTicket) return;
+    createTicketMutation.mutate(validTicket);
   };
 
   const handleExportTickets = () => {
-    const rows = (activeTicket ? [activeTicket] : tickets).map((t) =>
-      `"${t.id}","${t.subject.replace(/"/g, '""')}","${t.category}","${t.status}","${t.lastUpdate}"`
-    );
+    const rows = (activeTicket ? [activeTicket] : filteredTickets).map((t) => {
+      const code = t.ticketNo || t.id;
+      const cat = t.category || "General";
+      const status = formatStatusLabel(t.status);
+      const updated = formatDateLabel(t.updatedAt || t.createdAt);
+      return `"${code}","${t.subject.replace(/"/g, '""')}","${cat}","${status}","${updated}"`;
+    });
     const csv = ["Ticket ID,Subject,Category,Status,Last Update", ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = activeTicket ? `ticket-${activeTicket.id}.csv` : "support-requests.csv";
+    a.download = activeTicket
+      ? `ticket-${activeTicket.ticketNo || activeTicket.id}.csv`
+      : "support-requests.csv";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -325,6 +308,9 @@ export default function HelpSupportPage() {
         .slice(0, 2)
         .map((p) => p[0]?.toUpperCase() ?? "")
         .join("") || "RS";
+    const canRateTicket =
+      (activeTicket.status === "RESOLVED" || activeTicket.status === "CLOSED") &&
+      !activeTicket.rating;
 
     return (
       <div className="space-y-4 font-jakarta pb-10">
@@ -334,7 +320,7 @@ export default function HelpSupportPage() {
               Raised Support Request
             </h1>
             <p className="text-[12px] text-slate-500 mt-0.5">
-              Track, Manage And Respond To Your Support Ticket.
+              Track Status And View Updates From Roofin Support.
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -364,7 +350,9 @@ export default function HelpSupportPage() {
             </span>
             <div>
               <div className="text-[10.5px] text-slate-400">Ticket ID</div>
-              <div className="font-bold text-[#0B132B]">{activeTicket.id}</div>
+              <div className="font-bold text-[#0B132B]">
+                {activeTicket.ticketNo || activeTicket.id.slice(0, 8)}
+              </div>
             </div>
           </div>
 
@@ -374,19 +362,21 @@ export default function HelpSupportPage() {
           </div>
           <div>
             <div className="text-[10.5px] text-slate-400">Category</div>
-            <div className="font-bold text-[#0B132B]">{activeTicket.category}</div>
+            <div className="font-bold text-[#0B132B]">{activeTicket.category || "General"}</div>
           </div>
           <div>
-            <div className="text-[10.5px] text-slate-400">Created ON</div>
-            <div className="font-bold text-[#0B132B]">{activeTicket.createdAt}</div>
+            <div className="text-[10.5px] text-slate-400">Created On</div>
+            <div className="font-bold text-[#0B132B]">{formatDateLabel(activeTicket.createdAt)}</div>
           </div>
           <div>
             <div className="text-[10.5px] text-slate-400">Last Updated</div>
-            <div className="font-bold text-[#0B132B]">{activeTicket.lastUpdate}</div>
+            <div className="font-bold text-[#0B132B]">
+              {formatDateLabel(activeTicket.updatedAt || activeTicket.createdAt)}
+            </div>
           </div>
           <div>
-            <div className="text-[10.5px] text-slate-400">Assigned To</div>
-            <div className="font-bold text-[#0B132B]">{activeTicket.assignedTo}</div>
+            <div className="text-[10.5px] text-slate-400">Status</div>
+            <div className="font-bold text-[#0B132B]">{formatStatusLabel(activeTicket.status)}</div>
           </div>
         </div>
 
@@ -400,104 +390,115 @@ export default function HelpSupportPage() {
                 <div>
                   <h2 className="text-[15px] font-bold text-[#0B132B]">Conversation</h2>
                   <p className="text-[11px] text-slate-400">
-                    View The Full Conversation And Updates For This Support Request.
+                    Your request details and Roofin Support team response.
                   </p>
                 </div>
               </div>
 
               <div className="space-y-4 pt-2">
-                {activeTicket.messages.map((msg) => (
-                  <div key={msg.id} className="flex items-start gap-3">
-                    {msg.sender === "user" ? (
-                      <span className="w-9 h-9 rounded-full bg-[#1865F2] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-1">
-                        {initials}
+                <div className="flex items-start gap-3">
+                  <span className="w-9 h-9 rounded-full bg-[#1865F2] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-1">
+                    {initials}
+                  </span>
+                  <div className="flex-1 rounded-xl p-3.5 text-[12px] leading-relaxed bg-[#F4F8FF] border border-[#E4EDFF]">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-bold text-[#0B132B]">{fullName} (You)</span>
+                      <span className="text-[10.5px] text-slate-400">
+                        {formatDateLabel(activeTicket.createdAt)}
                       </span>
-                    ) : msg.sender === "system" ? (
-                      <span className="w-9 h-9 rounded-full bg-[#8B5CF6] text-white flex items-center justify-center shrink-0 mt-1">
-                        <Headphones size={15} />
-                      </span>
-                    ) : (
-                      <span className="w-9 h-9 rounded-full bg-[#EAF1FF] text-[#1865F2] flex items-center justify-center shrink-0 mt-1">
-                        <Headphones size={15} />
-                      </span>
-                    )}
+                    </div>
+                    <p className="text-slate-700 whitespace-pre-wrap">{activeTicket.message}</p>
+                  </div>
+                </div>
 
-                    <div
-                      className={`flex-1 rounded-xl p-3.5 text-[12px] leading-relaxed ${
-                        msg.sender === "support"
-                          ? "bg-white border border-slate-200"
-                          : "bg-[#F4F8FF] border border-[#E4EDFF]"
-                      }`}
-                    >
+                {activeTicket.backendReply ? (
+                  <div className="flex items-start gap-3">
+                    <span className="w-9 h-9 rounded-full bg-[#EAF1FF] text-[#1865F2] flex items-center justify-center shrink-0 mt-1">
+                      <Headphones size={15} />
+                    </span>
+                    <div className="flex-1 rounded-xl p-3.5 text-[12px] leading-relaxed bg-white border border-slate-200">
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="font-bold text-[#0B132B]">{msg.senderName}</span>
-                        <span className="text-[10.5px] text-slate-400">{msg.time}</span>
-                      </div>
-                      <p className="text-slate-700">{msg.text}</p>
-                      {msg.attachment && (
-                        <span className="inline-flex items-center gap-1 mt-2 px-2.5 py-1 rounded-md bg-white border border-slate-200 text-[10.5px] text-[#1865F2] font-semibold">
-                          <Paperclip size={11} />
-                          {msg.attachment}
+                        <span className="font-bold text-[#0B132B]">Roofin Support Team</span>
+                        <span className="text-[10.5px] text-slate-400">
+                          {formatDateLabel(activeTicket.updatedAt)}
                         </span>
-                      )}
+                      </div>
+                      <p className="text-slate-700 whitespace-pre-wrap">
+                        {activeTicket.backendReply}
+                      </p>
                     </div>
                   </div>
-                ))}
+                ) : (
+                  <div className="flex items-start gap-3">
+                    <span className="w-9 h-9 rounded-full bg-[#8B5CF6] text-white flex items-center justify-center shrink-0 mt-1">
+                      <Headphones size={15} />
+                    </span>
+                    <div className="flex-1 rounded-xl p-3.5 text-[12px] leading-relaxed bg-[#F4F8FF] border border-[#E4EDFF]">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-bold text-[#0B132B]">Ticket Update</span>
+                        <span className="text-[10.5px] text-slate-400">
+                          {formatDateLabel(activeTicket.createdAt)}
+                        </span>
+                      </div>
+                      <p className="text-slate-700">
+                        Your support request has been received and queued for our Operations team.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3">
-              <h3 className="text-[14px] font-bold text-[#0B132B]">
-                Reply To Support Team
-              </h3>
-              <div className="border border-slate-200 rounded-xl p-3">
-                <textarea
-                  rows={3}
-                  maxLength={1000}
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  placeholder="Type Your Message Here"
-                  className="w-full text-xs text-[#0B132B] placeholder:text-slate-400 focus:outline-none resize-none"
-                />
-                <div className="text-right text-[10.5px] text-slate-400">
-                  {replyText.length}/1000
+            {canRateTicket && (
+              <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3">
+                <h3 className="text-[14px] font-bold text-[#0B132B]">
+                  Rate Support Experience
+                </h3>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRating(star)}
+                      className="p-1 cursor-pointer"
+                    >
+                      <Star
+                        size={18}
+                        className={
+                          star <= rating
+                            ? "text-amber-400 fill-amber-400"
+                            : "text-slate-300"
+                        }
+                      />
+                    </button>
+                  ))}
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <input
-                    ref={replyFileRef}
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                    className="hidden"
-                    onChange={(e) =>
-                      setReplyFileName(e.target.files?.[0]?.name || "")
-                    }
-                  />
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={feedbackComment}
+                  onChange={(e) => setFeedbackComment(e.target.value)}
+                  placeholder="Optional feedback about your resolution..."
+                  className="w-full p-3 rounded-xl border border-slate-200 text-xs text-[#0B132B] placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] resize-none"
+                />
+                <div className="flex justify-end">
                   <button
                     type="button"
-                    onClick={() => replyFileRef.current?.click()}
-                    className="h-9 px-3.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11.5px] font-semibold text-[#0B132B] inline-flex items-center gap-1.5 cursor-pointer"
+                    disabled={feedbackMutation.isPending}
+                    onClick={() =>
+                      feedbackMutation.mutate({
+                        ticketId: activeTicket.id,
+                        rating,
+                        feedbackComment: feedbackComment.trim() || undefined,
+                      })
+                    }
+                    className="h-9 px-5 rounded-lg bg-[#1865F2] hover:bg-blue-700 text-white text-[12px] font-semibold cursor-pointer disabled:opacity-60"
                   >
-                    <Paperclip size={13} />
-                    <span>Attach File</span>
+                    {feedbackMutation.isPending ? "Submitting..." : "Submit Feedback"}
                   </button>
-                  <span className="text-[10.5px] text-slate-400">
-                    {replyFileName || "Up To 10 MB (PDF, JPG, PNG, DOC)"}
-                  </span>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleSendReply}
-                  className="h-9 px-5 rounded-lg bg-[#1865F2] hover:bg-blue-700 text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Send size={13} />
-                  <span>Send Reply</span>
-                </button>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="lg:col-span-4 space-y-4">
@@ -521,14 +522,18 @@ export default function HelpSupportPage() {
                   { label: "Phone", val: userPhone },
                   {
                     label: "Seller Type",
-                    val: workspace?.type === "ORGANIZATION" ? "Organization Seller" : "Real Estate Agent",
-                  },
-                  {
-                    label: "Organisation",
                     val:
                       workspace?.type === "ORGANIZATION"
+                        ? "Organization Seller"
+                        : "Individual Seller",
+                  },
+                  {
+                    label: "Workspace",
+                    val:
+                      workspace?.label ||
+                      (workspace?.type === "ORGANIZATION"
                         ? "Organization Workspace"
-                        : "Individual",
+                        : "Individual"),
                   },
                 ].map((r) => (
                   <div key={r.label} className="py-2 flex items-center justify-between gap-2">
@@ -552,82 +557,11 @@ export default function HelpSupportPage() {
                 </a>
                 <button
                   type="button"
-                  onClick={handleMarkResolved}
-                  className="h-9 rounded-lg border border-emerald-200 bg-[#ECFDF5] text-[#059669] hover:bg-emerald-100 text-[11px] font-semibold cursor-pointer"
-                >
-                  Mark As Resolved
-                </button>
-                <button
-                  type="button"
                   onClick={handleExportTickets}
                   className="h-9 rounded-lg border border-blue-200 text-[#1865F2] hover:bg-[#F4F8FF] text-[11px] font-semibold cursor-pointer"
                 >
                   Download Ticket
                 </button>
-                <button
-                  type="button"
-                  onClick={() => toast.success("Reminder pinged to Roofin Support.")}
-                  className="h-9 rounded-lg border border-blue-200 text-[#1865F2] hover:bg-[#F4F8FF] text-[11px] font-semibold cursor-pointer"
-                >
-                  Resend Request
-                </button>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3.5">
-              <h3 className="text-[14px] font-bold text-[#0B132B]">Activity Timeline</h3>
-              <div className="space-y-3 text-[11px]">
-                {[
-                  {
-                    title: "Request Submitted",
-                    sub: "Your Support Request Was Created.",
-                    right: activeTicket.createdAt,
-                    done: true,
-                  },
-                  {
-                    title: "Assigned To Support Team",
-                    sub: "Assigned To Lead Support Team.",
-                    right: activeTicket.createdAt,
-                    done: true,
-                  },
-                  {
-                    title: activeTicket.status === "Resolved" ? "Resolved" : "In Progress",
-                    sub: "We Are Investigating Your Issue.",
-                    right: activeTicket.lastUpdate,
-                    done: activeTicket.status === "Resolved",
-                  },
-                  {
-                    title: "Expected Resolution",
-                    sub: "Estimated response window",
-                    right: "Within 6 Hours",
-                    pill: true,
-                  },
-                ].map((step) => (
-                  <div key={step.title} className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5">
-                      <span
-                        className={`w-4 h-4 rounded-full mt-0.5 shrink-0 border-2 ${
-                          step.done
-                            ? "bg-[#1865F2] border-[#1865F2]"
-                            : "bg-white border-[#1865F2]"
-                        }`}
-                      />
-                      <div>
-                        <div className="font-bold text-[#0B132B]">{step.title}</div>
-                        <div className="text-[10px] text-slate-400">{step.sub}</div>
-                      </div>
-                    </div>
-                    <span
-                      className={`text-[10px] shrink-0 ${
-                        step.pill
-                          ? "px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#1865F2] font-semibold"
-                          : "text-slate-400"
-                      }`}
-                    >
-                      {step.right}
-                    </span>
-                  </div>
-                ))}
               </div>
             </div>
           </div>
@@ -688,7 +622,7 @@ export default function HelpSupportPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search For Help Article, And Support For Everything On Roofin."
+              placeholder="Search For Help Articles On Roofin..."
               className="w-full h-11 pl-10 pr-4 rounded-xl bg-white border border-slate-200 text-[12px] text-[#0B132B] placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] shadow-2xs"
             />
           </div>
@@ -737,9 +671,9 @@ export default function HelpSupportPage() {
             <MessageCircle size={18} />
           </span>
           <div>
-            <div className="text-[12.5px] font-bold text-[#0B132B]">Live chat</div>
+            <div className="text-[12.5px] font-bold text-[#0B132B]">Track Tickets</div>
             <div className="text-[10.5px] text-slate-500">
-              Chat with our support team
+              View live responses &amp; status
             </div>
           </div>
         </button>
@@ -883,34 +817,47 @@ export default function HelpSupportPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-[12px]">
-              {tickets.length === 0 ? (
+              {ticketsQuery.isLoading ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-slate-400">
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 size={14} className="animate-spin text-[#1865F2]" />
+                      Loading support requests...
+                    </span>
+                  </td>
+                </tr>
+              ) : filteredTickets.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-400">
                     No support requests yet. Click &ldquo;+ Add Request&rdquo; if you need help.
                   </td>
                 </tr>
               ) : (
-                tickets.map((t) => (
+                filteredTickets.map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-4 font-semibold text-[#0B132B]">{t.id}</td>
+                    <td className="py-3 px-4 font-semibold text-[#0B132B]">
+                      {t.ticketNo || t.id.slice(0, 8)}
+                    </td>
                     <td className="py-3 px-4 text-[#0B132B]">{t.subject}</td>
                     <td className="py-3 px-4">
                       <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1FF] text-[#1D4ED8] text-[10.5px] font-semibold">
-                        {t.category}
+                        {t.category || "General"}
                       </span>
                     </td>
                     <td className="py-3 px-4">
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold ${
-                          t.status === "Resolved"
+                          t.status === "RESOLVED" || t.status === "CLOSED"
                             ? "bg-[#DCFCE7] text-[#15803D]"
                             : "bg-[#FFEDD5] text-[#EA580C]"
                         }`}
                       >
-                        {t.status}
+                        {formatStatusLabel(t.status)}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-slate-600">{t.lastUpdate}</td>
+                    <td className="py-3 px-4 text-slate-600">
+                      {formatDateLabel(t.updatedAt || t.createdAt)}
+                    </td>
                     <td className="py-3 px-4 text-center">
                       <button
                         type="button"
@@ -953,8 +900,8 @@ export default function HelpSupportPage() {
                   type="text"
                   value={reqName}
                   onChange={(e) => setReqName(e.target.value)}
-                  required
-                  className="w-full h-10 px-3 rounded-lg border border-blue-200 text-xs text-[#0B132B] focus:outline-none focus:border-[#1865F2]"
+                  readOnly
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 focus:outline-none"
                 />
               </div>
 
@@ -966,10 +913,27 @@ export default function HelpSupportPage() {
                   type="email"
                   value={reqEmail}
                   onChange={(e) => setReqEmail(e.target.value)}
-                  required
+                  readOnly
                   placeholder="your@email.com"
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-[#0B132B] focus:outline-none focus:border-[#1865F2]"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 focus:outline-none"
                 />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-semibold text-[#0B132B] mb-1">
+                  Category
+                </label>
+                <select
+                  value={reqCategory}
+                  onChange={(e) => setReqCategory(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-[#0B132B] bg-white focus:outline-none focus:border-[#1865F2]"
+                >
+                  {HELP_TOPICS.map((topic) => (
+                    <option key={topic.id} value={topic.title}>
+                      {topic.title}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -995,7 +959,7 @@ export default function HelpSupportPage() {
                   value={reqMessage}
                   onChange={(e) => setReqMessage(e.target.value)}
                   required
-                  placeholder="Describe your issue or question..."
+                  placeholder="Describe your issue or question (min 10 characters)..."
                   className="w-full p-3 rounded-lg border border-slate-200 text-xs text-[#0B132B] focus:outline-none focus:border-[#1865F2] resize-none"
                 />
               </div>
@@ -1010,9 +974,10 @@ export default function HelpSupportPage() {
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 rounded-lg bg-[#1865F2] hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                  disabled={createTicketMutation.isPending}
+                  className="h-9 px-5 rounded-lg bg-[#1865F2] hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
-                  Submit Request
+                  {createTicketMutation.isPending ? "Submitting..." : "Submit Request"}
                 </button>
               </div>
             </form>

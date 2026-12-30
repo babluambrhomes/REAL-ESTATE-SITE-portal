@@ -282,12 +282,45 @@ function normalizeDateInput(value?: string | null): string {
   return match ? match[1] : "";
 }
 
+/**
+ * Collapses consecutive repeated trailing words created when `firstName` was saved with full name
+ * while `lastName` remained populated (e.g. `"Sandhya Pal Pal Pal"` -> `"Sandhya Pal"`).
+ */
+export function dedupeRepeatedTrailingWords(value?: string | null): string {
+  if (!value || typeof value !== "string") return "";
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  while (
+    words.length >= 2 &&
+    words[words.length - 1].toLowerCase() === words[words.length - 2].toLowerCase()
+  ) {
+    words.pop();
+  }
+  return words.join(" ");
+}
+
+/**
+ * Single shared resolver for user/seller display names across header, sidebar, and account forms.
+ */
+export function normalizePersonFullName(
+  user: User | null | undefined,
+  sellerName?: string | null,
+  fallback = ""
+): string {
+  const fromPerson = [user?.person?.firstName, user?.person?.lastName]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  const raw = (fromPerson || sellerName || "").trim();
+  const cleaned = dedupeRepeatedTrailingWords(raw);
+  return cleaned || fallback;
+}
+
 export function buildInitialAccountForm(
   user: User | null | undefined,
   seller?: SellerProfile | null
 ): AccountProfileForm {
   const stored = loadStoredAccountDraft();
-  const userName = [user?.person?.firstName, user?.person?.lastName].filter(Boolean).join(" ");
+  const userName = normalizePersonFullName(user, seller?.name, "");
   const person = user?.person;
   const serverAddress = person?.addressLine || seller?.addressLine || "";
   const serverCity = person?.city || seller?.city || "";
@@ -296,7 +329,7 @@ export function buildInitialAccountForm(
   const serverAbout = seller?.about || person?.bio || "";
 
   return {
-    fullName: seller?.name || userName || stored.fullName || "",
+    fullName: userName || dedupeRepeatedTrailingWords(stored.fullName) || "",
     mobileNumber: seller?.contactPhone || user?.phone || stored.mobileNumber || "",
     emailAddress: seller?.contactEmail || user?.email || stored.emailAddress || "",
     altContact: stored.altContact || "",

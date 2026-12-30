@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { X, UploadCloud, FileText } from "lucide-react";
+import { validateWithToast } from "@/helpers";
+import { leadNoteSchema } from "./crm.schema";
 
 interface AddNoteModalProps {
   isOpen: boolean;
@@ -141,12 +143,15 @@ export const AddNoteModal = ({ isOpen, onClose, onSave }: AddNoteModalProps) => 
           <button
             type="button"
             onClick={() => {
-              onSave?.({
+              const combinedDetails = attachedFileName
+                ? `${details.trim()}${details.trim() ? "\n" : ""}[Attachment: ${attachedFileName}]`
+                : details;
+              const valid = validateWithToast(leadNoteSchema, {
                 type: noteType,
-                details: attachedFileName
-                  ? `${details}${details ? "\n" : ""}[Attachment: ${attachedFileName}]`
-                  : details,
+                details: combinedDetails,
               });
+              if (!valid) return;
+              onSave?.(valid);
               setDetails("");
               setAttachedFileName("");
               onClose();

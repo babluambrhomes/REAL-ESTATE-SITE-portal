@@ -21,8 +21,25 @@ export interface UpdateOrganizationInput {
   website?: string;
   registrationNumber?: string;
   gstNumber?: string;
+  panNumber?: string;
   yearEstablished?: number;
   employeeCount?: number;
+  reraNumber?: string;
+  headline?: string;
+  about?: string;
+  experienceYears?: number;
+  specializations?: string[];
+  languages?: string[];
+  addressLine?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  pincode?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  showContactToBuyers?: boolean;
+  isAvailable?: boolean;
+  responseTimeMinutes?: number;
 }
 
 export interface CreateOrgRoleInput {

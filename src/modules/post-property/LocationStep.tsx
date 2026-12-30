@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2, MapPin, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { locationApi, type LocationSuggestionItem } from "@/modules/property/property.api";
 import {
   CITY_COORDINATES,
   CITY_OPTIONS,
@@ -20,6 +22,50 @@ interface LocationStepProps {
 export function LocationStep({ form, onChange }: LocationStepProps) {
   const isListedCity = CITY_OPTIONS.includes(form.selectedCity);
   const [isSearchingMap, setIsSearchingMap] = useState(false);
+  const [showAutocomplete, setShowAutocomplete] = useState(false);
+  const trimmedSearch = form.locationSearch.trim();
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  useEffect(() => {
+    if (trimmedSearch.length < 2) return;
+    const timer = setTimeout(() => {
+      setDebouncedQuery(trimmedSearch);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [trimmedSearch]);
+
+  const activeQuery = trimmedSearch.length >= 2 ? debouncedQuery : "";
+
+  const { data: frequentSuggestions = [] } = useQuery<LocationSuggestionItem[]>({
+    queryKey: ["locations", "suggestions"],
+    staleTime: 1000 * 60 * 5,
+    retry: 1,
+    queryFn: async () => {
+      try {
+        const res = await locationApi.suggestions();
+        return res?.data?.items ?? [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const { data: autocompleteItems = [], isFetching: isAutocompleteFetching } = useQuery<
+    LocationSuggestionItem[]
+  >({
+    queryKey: ["locations", "autocomplete", activeQuery],
+    enabled: activeQuery.length >= 2,
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await locationApi.autocomplete(activeQuery);
+        return res?.data?.items ?? [];
+      } catch {
+        return [];
+      }
+    },
+  });
 
   const cityCoords = CITY_COORDINATES[form.selectedCity] ?? { lat: 28.4744, lng: 77.504 };
   const latitude =
@@ -30,6 +76,30 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
     typeof form.longitude === "number" && Number.isFinite(form.longitude)
       ? form.longitude
       : cityCoords.lng;
+
+  const applyLocationSuggestion = (item: LocationSuggestionItem) => {
+    const locality =
+      item.addressLine?.trim() ||
+      item.formattedAddress.split(",")[0]?.trim() ||
+      item.city?.trim() ||
+      "";
+    onChange("locationSearch", item.formattedAddress);
+    if (locality) onChange("selectedLocality", locality);
+    if (item.city?.trim()) onChange("selectedCity", item.city.trim());
+    if (item.state?.trim()) onChange("selectedState", item.state.trim());
+    if (item.pincode?.trim()) {
+      const cleanPin = item.pincode.replace(/\D/g, "").slice(0, 6);
+      if (cleanPin.length === 6) onChange("pinCode", cleanPin);
+    }
+    if (item.formattedAddress) onChange("fullAddress", item.formattedAddress);
+    if (typeof item.latitude === "number" && Number.isFinite(item.latitude)) {
+      onChange("latitude", item.latitude);
+    }
+    if (typeof item.longitude === "number" && Number.isFinite(item.longitude)) {
+      onChange("longitude", item.longitude);
+    }
+    setShowAutocomplete(false);
+  };
 
   const handleCitySelect = (cityValue: string) => {
     if (cityValue === "__custom__") {
@@ -122,66 +192,135 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
         </p>
       </div>
 
-      {/* Location Search Box */}
-      <div className="relative flex items-center border border-slate-200 rounded-xl pl-4 pr-2 py-2 bg-white shadow-2xs focus-within:border-[#1865F2] gap-2">
-        <Search size={16} className="text-slate-400 shrink-0" />
-        <input
-          type="text"
-          value={form.locationSearch}
-          onChange={(e) => onChange("locationSearch", e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void handleLocateSearch();
-            }
-          }}
-          placeholder="Search locality, landmark, or sector (press Enter to pin on map)"
-          className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
-        />
-        {form.locationSearch && (
+      {/* Location Search Box with Backend Geoapify Autocomplete */}
+      <div className="relative">
+        <div className="relative flex items-center border border-slate-200 rounded-xl pl-4 pr-2 py-2 bg-white shadow-2xs focus-within:border-[#1865F2] gap-2">
+          <Search size={16} className="text-slate-400 shrink-0" />
+          <input
+            type="text"
+            value={form.locationSearch}
+            onFocus={() => setShowAutocomplete(true)}
+            onBlur={() => setTimeout(() => setShowAutocomplete(false), 180)}
+            onChange={(e) => {
+              onChange("locationSearch", e.target.value);
+              setShowAutocomplete(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (autocompleteItems[0]) {
+                  applyLocationSuggestion(autocompleteItems[0]);
+                } else {
+                  void handleLocateSearch();
+                }
+              }
+            }}
+            placeholder="Search locality, landmark, or sector (min 2 chars for live suggestions)"
+            className="w-full text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+          />
+          {form.locationSearch && (
+            <button
+              type="button"
+              onClick={() => {
+                onChange("locationSearch", "");
+                setShowAutocomplete(false);
+              }}
+              className="text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              <X size={15} />
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => onChange("locationSearch", "")}
-            className="text-slate-400 hover:text-slate-600 cursor-pointer"
+            onClick={() => void handleLocateSearch()}
+            disabled={isSearchingMap}
+            className="px-3 py-1.5 rounded-lg bg-[#EAF2FF] hover:bg-blue-100 text-[#1865F2] text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
           >
-            <X size={15} />
+            {isSearchingMap ? <Loader2 size={12} className="animate-spin" /> : <MapPin size={12} />}
+            <span>Pin</span>
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => void handleLocateSearch()}
-          disabled={isSearchingMap}
-          className="px-3 py-1.5 rounded-lg bg-[#EAF2FF] hover:bg-blue-100 text-[#1865F2] text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
-        >
-          {isSearchingMap ? <Loader2 size={12} className="animate-spin" /> : <MapPin size={12} />}
-          <span>Pin</span>
-        </button>
+        </div>
+
+        {showAutocomplete &&
+          activeQuery.length >= 2 &&
+          (isAutocompleteFetching || autocompleteItems.length > 0) && (
+            <div className="absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden max-h-64 overflow-y-auto">
+              {isAutocompleteFetching ? (
+                <div className="px-4 py-3 text-xs text-slate-500 flex items-center gap-2">
+                  <Loader2 size={13} className="animate-spin text-[#1865F2]" />
+                  <span>Searching matching locations...</span>
+                </div>
+              ) : (
+                autocompleteItems.map((item) => (
+                  <button
+                    key={item.id || item.providerPlaceId || item.formattedAddress}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      applyLocationSuggestion(item);
+                    }}
+                    className="w-full px-4 py-2.5 text-left hover:bg-blue-50/60 border-b border-slate-100 last:border-b-0 flex items-start gap-2.5 cursor-pointer transition-colors"
+                  >
+                    <MapPin size={14} className="text-[#1865F2] shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-800 truncate">
+                        {item.formattedAddress}
+                      </p>
+                      <p className="text-[10.5px] text-slate-500 truncate">
+                        {[item.city, item.state, item.pincode].filter(Boolean).join(" • ")}
+                      </p>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
       </div>
 
-      {/* Popular Locations */}
+      {/* Popular Locations (Backend Suggestions + Static Fallbacks) */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
         <span className="text-[11px] text-slate-400 font-medium shrink-0">
           Popular locations
         </span>
-        {POPULAR_LOCATIONS.map((loc) => {
-          const isSelected =
-            form.selectedLocality.toLowerCase() === loc.label.toLowerCase() ||
-            form.locationSearch.toLowerCase().includes(loc.label.toLowerCase());
-          return (
-            <button
-              key={loc.label}
-              type="button"
-              onClick={() => handlePopularLocationClick(loc)}
-              className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 cursor-pointer ${
-                isSelected
-                  ? "bg-[#1865F2] text-white border-[#1865F2]"
-                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-              }`}
-            >
-              {loc.label}
-            </button>
-          );
-        })}
+        {frequentSuggestions.length > 0
+          ? frequentSuggestions.map((loc) => {
+              const pillLabel = loc.addressLine || loc.city || loc.formattedAddress;
+              const isSelected =
+                form.locationSearch.toLowerCase() === loc.formattedAddress.toLowerCase();
+              return (
+                <button
+                  key={loc.id || loc.formattedAddress}
+                  type="button"
+                  onClick={() => applyLocationSuggestion(loc)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 cursor-pointer ${
+                    isSelected
+                      ? "bg-[#1865F2] text-white border-[#1865F2]"
+                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                  }`}
+                >
+                  {pillLabel}
+                </button>
+              );
+            })
+          : POPULAR_LOCATIONS.map((loc) => {
+              const isSelected =
+                form.selectedLocality.toLowerCase() === loc.label.toLowerCase() ||
+                form.locationSearch.toLowerCase().includes(loc.label.toLowerCase());
+              return (
+                <button
+                  key={loc.label}
+                  type="button"
+                  onClick={() => handlePopularLocationClick(loc)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 cursor-pointer ${
+                    isSelected
+                      ? "bg-[#1865F2] text-white border-[#1865F2]"
+                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                  }`}
+                >
+                  {loc.label}
+                </button>
+              );
+            })}
       </div>
 
       {/* Interactive MapLibre Map Preview & Location Form */}
@@ -211,6 +350,9 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
                 onChange={(e) => handleCitySelect(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
               >
+                {!isListedCity && form.selectedCity && (
+                  <option value={form.selectedCity}>{form.selectedCity}</option>
+                )}
                 {CITY_OPTIONS.map((city) => (
                   <option key={city} value={city}>
                     {city}

@@ -6,7 +6,8 @@ import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 import type { CreatePropertyInput, PortalPropertyRecord } from "@/types";
 import { dashboardSummaryKey } from "@/modules/dashboard/dashboard.hooks";
-import { propertyApi, type ListingFormSchema } from "./property.api";
+import { normalizeListingRecord } from "./property.helpers";
+import { propertyApi, type ListingFormField, type ListingFormSchema } from "./property.api";
 
 export const ListingFormSchemaContext = createContext<ListingFormSchema | null>(null);
 
@@ -14,8 +15,109 @@ export function useListingFormSchemaContext(): ListingFormSchema | null {
   return useContext(ListingFormSchemaContext);
 }
 
+/** Look up a single field definition from the active listing form schema by key. */
+export function getSchemaField(
+  schema: ListingFormSchema | null | undefined,
+  key: string
+): ListingFormField | undefined {
+  return schema?.fields.find((field) => field.key === key);
+}
+
+/** Check whether a field key is present in the active schema (defaults true before schema loads). */
+export function hasSchemaField(
+  schema: ListingFormSchema | null | undefined,
+  key: string
+): boolean {
+  if (!schema || schema.fields.length === 0) return true;
+  return schema.fields.some((field) => field.key === key);
+}
+
 export const listingFormSchemaKey = (listingType: string, transactionType: string) =>
   ["listings", "form-schema", listingType, transactionType] as const;
+
+const DETAIL_KEY_FALLBACK_MAP: Record<
+  string,
+  { detailKey: string; extraFields: ListingFormField[] }
+> = {
+  BUILDER_FLOOR: {
+    detailKey: "builderFloorDetails",
+    extraFields: [
+      { key: "liftAvailable", label: "Lift Available", type: "boolean" },
+      { key: "propertyOnFloor", label: "Property On Floor", type: "number" },
+      { key: "parkingCount", label: "Parking Count", type: "number" },
+      { key: "builderName", label: "Builder Name", type: "text" },
+    ],
+  },
+  PENTHOUSE: {
+    detailKey: "penthouseDetails",
+    extraFields: [
+      { key: "terraceArea", label: "Terrace Area", type: "number" },
+      { key: "hasPrivateTerrace", label: "Has Private Terrace", type: "boolean" },
+      { key: "hasSwimmingPool", label: "Has Swimming Pool", type: "boolean" },
+      { key: "hasPrivateLift", label: "Has Private Lift", type: "boolean" },
+      { key: "viewType", label: "View Type", type: "text" },
+    ],
+  },
+  STUDIO: {
+    detailKey: "studioDetails",
+    extraFields: [
+      { key: "layoutType", label: "Layout Type", type: "text" },
+      { key: "suitableFor", label: "Suitable For", type: "text" },
+    ],
+  },
+  PG_ROOM: {
+    detailKey: "pgRoomDetails",
+    extraFields: [
+      { key: "roomType", label: "Room Type", type: "text" },
+      { key: "totalBeds", label: "Total Beds", type: "number" },
+      { key: "availableBeds", label: "Available Beds", type: "number" },
+      { key: "genderPreference", label: "Gender Preference", type: "select", options: ["MALE", "FEMALE", "ANY"] },
+      { key: "foodIncluded", label: "Food Included", type: "boolean" },
+      { key: "mealsIncluded", label: "Meals Included", type: "text" },
+      { key: "acAvailable", label: "AC Available", type: "boolean" },
+      { key: "wifiIncluded", label: "WiFi Included", type: "boolean" },
+      { key: "laundryIncluded", label: "Laundry Included", type: "boolean" },
+      { key: "attachedBathroom", label: "Attached Bathroom", type: "boolean" },
+      { key: "gateClosingTime", label: "Gate Closing Time", type: "text" },
+      { key: "noticePeriodDays", label: "Notice Period (Days)", type: "number" },
+      { key: "houseRules", label: "House Rules", type: "textarea" },
+    ],
+  },
+  CO_LIVING: {
+    detailKey: "coLivingDetails",
+    extraFields: [
+      { key: "occupancyType", label: "Occupancy Type", type: "text" },
+      { key: "foodIncluded", label: "Food Included", type: "boolean" },
+      { key: "mealsIncluded", label: "Meals Included", type: "text" },
+      { key: "housekeepingIncluded", label: "Housekeeping Included", type: "boolean" },
+      { key: "attachedBathroom", label: "Attached Bathroom", type: "boolean" },
+      { key: "minimumStayMonths", label: "Minimum Stay (Months)", type: "number" },
+      { key: "communityRules", label: "Community Rules", type: "textarea" },
+    ],
+  },
+  AGRICULTURAL_LAND: {
+    detailKey: "agriculturalLandDetails",
+    extraFields: [
+      { key: "soilType", label: "Soil Type", type: "text" },
+      { key: "irrigationSource", label: "Irrigation Source", type: "text" },
+      { key: "waterSource", label: "Water Source", type: "text" },
+      { key: "currentCrop", label: "Current Crop", type: "text" },
+      { key: "boundaryWall", label: "Boundary Wall", type: "boolean" },
+      { key: "landUse", label: "Land Use", type: "text" },
+      { key: "approvedBy", label: "Approved By", type: "text" },
+    ],
+  },
+  FARM_HOUSE: {
+    detailKey: "farmHouseDetails",
+    extraFields: [
+      { key: "hasGarden", label: "Has Garden", type: "boolean" },
+      { key: "hasSwimmingPool", label: "Has Swimming Pool", type: "boolean" },
+      { key: "hasServantRoom", label: "Has Servant Room", type: "boolean" },
+      { key: "boundaryWall", label: "Boundary Wall", type: "boolean" },
+      { key: "landUse", label: "Land Use", type: "text" },
+    ],
+  },
+};
 
 export function useListingFormSchema(listingType: string, transactionType: string) {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
@@ -25,13 +127,34 @@ export function useListingFormSchema(listingType: string, transactionType: strin
     enabled: isAuthenticated && Boolean(listingType) && Boolean(transactionType),
     placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 5,
-    retry: 1,
+    retry: false,
     queryFn: async () => {
-      const res = await propertyApi.getListingFormSchema({ listingType, transactionType });
-      if (!res?.data) {
-        throw new Error(res?.message || "Failed to load listing form schema.");
+      try {
+        const res = await propertyApi.getListingFormSchema({ listingType, transactionType });
+        if (!res?.data) {
+          throw new Error(res?.message || "Failed to load listing form schema.");
+        }
+        return res.data;
+      } catch (err) {
+        const fallbackConfig = DETAIL_KEY_FALLBACK_MAP[listingType.trim().toUpperCase()];
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (fallbackConfig && (status === 400 || status === 404)) {
+          const baseType = listingType === "AGRICULTURAL_LAND" ? "PLOT" : "APARTMENT";
+          const baseRes = await propertyApi.getListingFormSchema({
+            listingType: baseType,
+            transactionType,
+          });
+          if (baseRes?.data) {
+            return {
+              ...baseRes.data,
+              listingType,
+              detailKey: fallbackConfig.detailKey,
+              fields: [...baseRes.data.fields, ...fallbackConfig.extraFields],
+            };
+          }
+        }
+        throw err;
       }
-      return res.data;
     },
   });
 }
@@ -51,12 +174,17 @@ export function useMyProperties() {
   return useQuery<PortalPropertyRecord[], Error>({
     queryKey: myPropertiesKey(workspaceId),
     enabled: isAuthenticated && !isOperations && can("property.read"),
+    staleTime: 1000 * 60 * 2,
+    retry: false,
     queryFn: async () => {
       const res = await propertyApi.getMyProperties();
       const raw = res?.data;
-      if (Array.isArray(raw)) return raw;
-      if (raw && Array.isArray(raw.data)) return raw.data;
-      return [];
+      const list = Array.isArray(raw)
+        ? raw
+        : raw && Array.isArray(raw.data)
+          ? raw.data
+          : [];
+      return list.map(normalizeListingRecord);
     },
   });
 }
@@ -77,7 +205,7 @@ export function usePropertyDetail(propertyId?: string | null) {
       if (!res?.data) {
         throw new Error(res?.message || "Failed to load property details.");
       }
-      return res.data;
+      return normalizeListingRecord(res.data);
     },
   });
 }

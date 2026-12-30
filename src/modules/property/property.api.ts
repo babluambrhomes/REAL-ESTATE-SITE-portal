@@ -28,7 +28,8 @@ export interface BookSiteVisitInput {
 
 export interface PropertyFaq {
   id: string;
-  propertyId: string;
+  listingId?: string;
+  propertyId?: string;
   question: string;
   answer: string;
   displayOrder: number;
@@ -38,7 +39,8 @@ export interface PropertyFaq {
 }
 
 export interface UpsertPropertyFaqInput {
-  propertyId: string;
+  listingId?: string;
+  propertyId?: string;
   question: string;
   answer: string;
   displayOrder?: number;
@@ -64,11 +66,15 @@ export interface ListingFormField {
 export interface ListingFormOptions {
   listingType: string[];
   transactionType: string[];
-  listedBy?: string[];
-  ownershipType?: string[];
-  furnishingStatus?: string[];
+  listingStatus?: string[];
   constructionStatus?: string[];
+  furnishingStatus?: string[];
+  ownershipType?: string[];
+  listedBy?: string[];
+  facingDirection?: string[];
+  parkingType?: string[];
   areaUnit?: string[];
+  genderPreference?: string[];
   [extra: string]: string[] | undefined;
 }
 
@@ -77,9 +83,42 @@ export interface ListingFormSchema {
   transactionType: string;
   detailKey?: string;
   transactionKey?: string;
+  requestedListingType?: string;
+  aliasApplied?: string | null;
   fields: ListingFormField[];
   options: ListingFormOptions;
 }
+
+export interface LocationSuggestionItem {
+  id: string;
+  provider?: string;
+  providerPlaceId?: string;
+  formattedAddress: string;
+  addressLine?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  pincode?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export const locationApi = {
+  autocomplete: (q: string) =>
+    apiClient
+      .get<PropertyMutationResponse<{ items?: LocationSuggestionItem[] }>>(
+        "/locations/autocomplete",
+        { params: { q } }
+      )
+      .then((res) => res.data),
+
+  suggestions: () =>
+    apiClient
+      .get<PropertyMutationResponse<{ items?: LocationSuggestionItem[] }>>(
+        "/locations/suggestions"
+      )
+      .then((res) => res.data),
+};
 
 export const propertyApi = {
   isUUID: (str?: string) => !!str && UUID_RE.test(str),
@@ -87,14 +126,14 @@ export const propertyApi = {
   getMyProperties: (params?: Record<string, unknown>) =>
     apiClient
       .get<PropertyMutationResponse<PortalPropertyRecord[] | { data?: PortalPropertyRecord[] }>>(
-        "/properties/my",
+        "/listings/my",
         { params }
       )
       .then((res) => res.data),
 
   getMyProperty: (id: string) =>
     apiClient
-      .get<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/my/${id}`)
+      .get<PropertyMutationResponse<PortalPropertyRecord>>(`/listings/my/${id}`)
       .then((res) => res.data),
 
   getListingFormSchema: (params?: { listingType?: string; transactionType?: string }) =>
@@ -104,29 +143,37 @@ export const propertyApi = {
 
   createProperty: (data: CreatePropertyInput) =>
     apiClient
-      .post<PropertyMutationResponse<PortalPropertyRecord>>("/properties", data)
+      .post<PropertyMutationResponse<PortalPropertyRecord>>("/listings", data)
       .then((res) => res.data),
 
   updateProperty: (id: string, data: Partial<CreatePropertyInput>) =>
     apiClient
-      .patch<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/${id}`, data)
+      .patch<PropertyMutationResponse<PortalPropertyRecord>>(`/listings/${id}`, data)
       .then((res) => res.data),
 
-  updatePropertyStatus: (id: string, propertyStatus: string) =>
-    apiClient
-      .patch<PropertyMutationResponse<PortalPropertyRecord>>(`/properties/${id}/status`, {
-        propertyStatus,
+  updatePropertyStatus: (id: string, status: string) => {
+    const upper = status.trim().toUpperCase();
+    const listingStatus =
+      upper === "DRAFT" || upper === "PUBLISHED" || upper === "PAUSED"
+        ? upper
+        : upper === "AVAILABLE" || upper === "ACTIVE"
+          ? "PUBLISHED"
+          : "PAUSED";
+    return apiClient
+      .patch<PropertyMutationResponse<PortalPropertyRecord>>(`/listings/${id}/status`, {
+        listingStatus,
       })
-      .then((res) => res.data),
+      .then((res) => res.data);
+  },
 
   deleteProperty: (id: string) =>
     apiClient
-      .delete<PropertyMutationResponse<unknown>>(`/properties/${id}`)
+      .delete<PropertyMutationResponse<unknown>>(`/listings/${id}`)
       .then((res) => res.data),
 
   uploadPropertyImages: (propertyId: string, formData: FormData) =>
     apiClient
-      .post<PropertyMutationResponse<unknown>>(`/properties/${propertyId}/images`, formData)
+      .post<PropertyMutationResponse<unknown>>(`/listings/${propertyId}/images`, formData)
       .then((res) => res.data),
 
   replacePropertyImages: (
@@ -134,19 +181,19 @@ export const propertyApi = {
     images: Array<{ url: string; isFeatured?: boolean }>
   ) =>
     apiClient
-      .put<PropertyMutationResponse<unknown>>(`/properties/${propertyId}/images`, { images })
+      .put<PropertyMutationResponse<unknown>>(`/listings/${propertyId}/images`, { images })
       .then((res) => res.data),
 
   removePropertyImage: (propertyId: string, url: string) =>
     apiClient
-      .delete<PropertyMutationResponse<unknown>>(`/properties/${propertyId}/images`, {
+      .delete<PropertyMutationResponse<unknown>>(`/listings/${propertyId}/images`, {
         data: { url },
       })
       .then((res) => res.data),
 
   addVariant: (propertyId: string, data: Record<string, unknown>) =>
     apiClient
-      .post<PropertyMutationResponse<unknown>>(`/properties/${propertyId}/variants`, data)
+      .post<PropertyMutationResponse<unknown>>(`/listings/${propertyId}/configurations`, data)
       .then((res) => res.data),
 
   updateVariant: (
@@ -156,7 +203,7 @@ export const propertyApi = {
   ) =>
     apiClient
       .patch<PropertyMutationResponse<unknown>>(
-        `/properties/${propertyId}/variants/${variantId}`,
+        `/listings/${propertyId}/configurations/${variantId}`,
         data
       )
       .then((res) => res.data),
@@ -164,21 +211,18 @@ export const propertyApi = {
   deleteVariant: (propertyId: string, variantId: string) =>
     apiClient
       .delete<PropertyMutationResponse<unknown>>(
-        `/properties/${propertyId}/variants/${variantId}`
+        `/listings/${propertyId}/configurations/${variantId}`
       )
       .then((res) => res.data),
 
-  uploadVariantImages: (propertyId: string, variantId: string, formData: FormData) =>
+  uploadVariantImages: (propertyId: string, formData: FormData) =>
     apiClient
-      .post<PropertyMutationResponse<unknown>>(
-        `/properties/${propertyId}/variants/${variantId}/images`,
-        formData
-      )
+      .post<PropertyMutationResponse<unknown>>(`/listings/${propertyId}/images`, formData)
       .then((res) => res.data),
 
-  getBrochure: (propertyId: string, variantId: string) =>
+  getBrochure: (propertyId: string) =>
     apiClient
-      .get<Blob>(`/properties/${propertyId}/variants/${variantId}/brochure`, {
+      .get<Blob>(`/listings/${propertyId}/brochure`, {
         responseType: "blob",
       })
       .then((res) => res.data),
@@ -189,7 +233,7 @@ export const propertyApi = {
   ) =>
     apiClient
       .patch<PropertyMutationResponse<PortalPropertyRecord>>(
-        `/properties/${propertyId}/verify`,
+        `/listings/${propertyId}/verify`,
         data
       )
       .then((res) => res.data),
@@ -200,7 +244,7 @@ export const propertyApi = {
   ) =>
     apiClient
       .patch<PropertyMutationResponse<PortalPropertyRecord>>(
-        `/properties/${propertyId}/listing-status`,
+        `/listings/${propertyId}/listing-status`,
         data
       )
       .then((res) => res.data),
@@ -219,12 +263,13 @@ export const propertyApi = {
     name: string;
     size: number;
     length: number;
+    listingId?: string;
     propertyId?: string;
-    variantId?: string;
     sellerId?: string;
     organizationId?: string;
-  }) =>
-    apiClient
+  }) => {
+    const listingId = data.listingId ?? data.propertyId;
+    return apiClient
       .post<
         PropertyMutationResponse<{
           uploadUrl?: string;
@@ -232,40 +277,69 @@ export const propertyApi = {
           url?: string;
           videoId?: string;
         }>
-      >("/videos/presign", data)
-      .then((res) => res.data),
+      >("/videos/presign", {
+        name: data.name,
+        size: data.size,
+        length: data.length,
+        ...(listingId ? { listingId } : {}),
+        ...(data.sellerId ? { sellerId: data.sellerId } : {}),
+        ...(data.organizationId ? { organizationId: data.organizationId } : {}),
+      })
+      .then((res) => res.data);
+  },
 
-  submitEnquiry: (data: SubmitEnquiryInput) =>
-    apiClient.post("/lead-inquiries/general", data).then((res) => res.data),
+  submitEnquiry: (data: SubmitEnquiryInput) => {
+    const { propertyId, ...rest } = data;
+    return apiClient
+      .post("/lead-inquiries/general", {
+        ...rest,
+        ...(propertyId ? { listingId: propertyId } : {}),
+      })
+      .then((res) => res.data);
+  },
 
-  bookSiteVisit: (data: BookSiteVisitInput) =>
-    apiClient.post("/lead-inquiries/site-visit", data).then((res) => res.data),
+  bookSiteVisit: (data: BookSiteVisitInput) => {
+    const { propertyId, ...rest } = data;
+    return apiClient
+      .post("/lead-inquiries/site-visit", {
+        ...rest,
+        ...(propertyId ? { listingId: propertyId } : {}),
+      })
+      .then((res) => res.data);
+  },
 
-  // Property FAQs
-  listPropertyFaqs: (propertyId: string) =>
+  // Listing FAQs
+  listPropertyFaqs: (listingId: string) =>
     apiClient
-      .get("/property-faqs", { params: { propertyId } })
+      .get("/listing-faqs", { params: { listingId } })
       .then((res) => res.data),
 
   getPropertyFaq: (faqId: string) =>
-    apiClient.get(`/property-faqs/${faqId}`).then((res) => res.data),
+    apiClient.get(`/listing-faqs/${faqId}`).then((res) => res.data),
 
-  createPropertyFaq: (data: UpsertPropertyFaqInput) =>
-    apiClient.post("/property-faqs", data).then((res) => res.data),
+  createPropertyFaq: (data: UpsertPropertyFaqInput) => {
+    const { propertyId, ...rest } = data;
+    return apiClient
+      .post("/listing-faqs", {
+        ...rest,
+        listingId: data.listingId ?? propertyId,
+      })
+      .then((res) => res.data);
+  },
 
   updatePropertyFaq: (
     faqId: string,
-    data: Partial<Omit<UpsertPropertyFaqInput, "propertyId">>
-  ) => apiClient.patch(`/property-faqs/${faqId}`, data).then((res) => res.data),
+    data: Partial<Omit<UpsertPropertyFaqInput, "propertyId" | "listingId">>
+  ) => apiClient.patch(`/listing-faqs/${faqId}`, data).then((res) => res.data),
 
   deletePropertyFaq: (faqId: string) =>
-    apiClient.delete(`/property-faqs/${faqId}`).then((res) => res.data),
+    apiClient.delete(`/listing-faqs/${faqId}`).then((res) => res.data),
 
   reorderPropertyFaqs: (
-    propertyId: string,
+    listingId: string,
     faqs: Array<{ id: string; displayOrder: number }>
   ) =>
     apiClient
-      .patch("/property-faqs/reorder", { propertyId, faqs })
+      .patch("/listing-faqs/reorder", { listingId, faqs })
       .then((res) => res.data),
 };

@@ -150,7 +150,15 @@ export function isApiEndpointAllowedForScope(
   pathname: string,
   scope: UserScope | null
 ): boolean {
-  if (matchPrefix(pathname, "/auth") || matchPrefix(pathname, "/users")) {
+  if (
+    matchPrefix(pathname, "/auth") ||
+    matchPrefix(pathname, "/users") ||
+    matchPrefix(pathname, "/support") ||
+    matchPrefix(pathname, "/organizations/invitations/mine") ||
+    matchPrefix(pathname, "/organizations/invitations/accept") ||
+    matchPrefix(pathname, "/platform/invitations/mine") ||
+    matchPrefix(pathname, "/platform/invitations/accept")
+  ) {
     return true;
   }
 

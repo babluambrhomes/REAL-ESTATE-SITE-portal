@@ -76,7 +76,7 @@ export default function PortalLayout({
           collapsed ? "ml-[76px]" : "ml-[240px]"
         }`}
       >
-        <div className="sticky top-0 z-30 bg-[#F4F7FB]/90 backdrop-blur-md border-b border-slate-200/70">
+        <div className="relative z-30 bg-[#F4F7FB] border-b border-slate-200/70">
           <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-7 py-3">
             <PortalHeader />
           </div>

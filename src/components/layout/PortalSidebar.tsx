@@ -14,6 +14,7 @@ import { usePermissions } from "@/helpers/usePermissions";
 import {
   DEFAULT_AVATAR_URL,
   isUnoptimizedAccountImage,
+  normalizePersonFullName,
   resolveSafeAccountImage,
 } from "@/modules/account/account.helpers";
 
@@ -453,15 +454,7 @@ export const PortalSidebar = ({
   const openMenu =
     manualToggle?.path === normalizedPathname ? manualToggle.menu : routeMenu;
 
-  const userName =
-    [
-      user?.person?.firstName,
-      user?.person?.lastName,
-    ]
-      .filter(Boolean)
-      .join(" ") ||
-    user?.email ||
-    "User";
+  const userName = normalizePersonFullName(user, null, user?.email || "User");
 
   const hasPermission = (
     permission?: string | string[] | null

@@ -18,7 +18,9 @@ import { crmApi, type ApiCommonQuestion } from "@/modules/crm/crm.api";
 import {
   getApiErrorMessage as getErrorMessage,
   getApiErrorStatus as getErrorStatus,
+  validateWithToast,
 } from "@/helpers";
+import { answerBuyerQuestionSchema } from "./content.schema";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 
@@ -195,11 +197,11 @@ export function BuyerQuestionsManager() {
   const handleSubmitAnswer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeQuestion) return;
-    if (!answerText.trim()) {
-      toast.error("Please enter an answer");
-      return;
-    }
-    answerMutation.mutate({ id: activeQuestion.id, answer: answerText.trim() });
+    const valid = validateWithToast(answerBuyerQuestionSchema, {
+      answer: answerText,
+    });
+    if (!valid) return;
+    answerMutation.mutate({ id: activeQuestion.id, answer: valid.answer });
   };
 
   const forbidden = getErrorStatus(listError) === 403;

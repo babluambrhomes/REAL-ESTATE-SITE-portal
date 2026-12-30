@@ -23,9 +23,15 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
-import { getApiErrorMessage } from "@/helpers";
+import { getApiErrorMessage, validateWithToast } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { organizationApi, type OrganizationDetail } from "@/modules/organization/organization.api";
+import {
+  createOrgRoleSchema,
+  inviteOrgMemberSchema,
+  updateOrgRoleSchema,
+  updateOrganizationSchema,
+} from "@/modules/organization/organization.schema";
 
 interface OrgRole {
   id: string;
@@ -184,19 +190,19 @@ function TeamManagementContent() {
 
   const handleSaveOrg = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!organizationId || !orgName.trim()) {
-      toast.error("Organization name is required.");
-      return;
-    }
+    if (!organizationId) return;
+    const validOrg = validateWithToast(updateOrganizationSchema, {
+      name: orgName,
+      description: orgDesc.trim() || undefined,
+      website: orgWebsite.trim() || undefined,
+      gstNumber: orgGst.trim() || undefined,
+      registrationNumber: orgRegNo.trim() || undefined,
+    });
+    if (!validOrg) return;
+
     setSavingOrg(true);
     try {
-      await organizationApi.updateOrganization(organizationId, {
-        name: orgName.trim(),
-        description: orgDesc.trim() || undefined,
-        website: orgWebsite.trim() || undefined,
-        gstNumber: orgGst.trim() || undefined,
-        registrationNumber: orgRegNo.trim() || undefined,
-      });
+      await organizationApi.updateOrganization(organizationId, validOrg);
       toast.success("Organization profile updated.");
       setOrgModalOpen(false);
       await handleRefreshAll();
@@ -209,24 +215,31 @@ function TeamManagementContent() {
 
   const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!organizationId || !newRoleName.trim()) {
-      toast.error("Role name is required.");
-      return;
-    }
+    if (!organizationId) return;
     setSavingRole(true);
     try {
       if (editingRole) {
-        await organizationApi.updateRole(organizationId, editingRole.id, {
-          roleName: newRoleName.trim(),
+        const validUpdate = validateWithToast(updateOrgRoleSchema, {
+          roleName: newRoleName,
           description: newRoleDesc.trim() || undefined,
         });
+        if (!validUpdate) {
+          setSavingRole(false);
+          return;
+        }
+        await organizationApi.updateRole(organizationId, editingRole.id, validUpdate);
         toast.success("Role updated successfully.");
       } else {
-        await organizationApi.createRole(organizationId, {
-          roleName: newRoleName.trim(),
+        const validCreate = validateWithToast(createOrgRoleSchema, {
+          roleName: newRoleName,
           description: newRoleDesc.trim() || undefined,
           permissions: ["lead:read", "listing:read", "dashboard:read"],
         });
+        if (!validCreate) {
+          setSavingRole(false);
+          return;
+        }
+        await organizationApi.createRole(organizationId, validCreate);
         toast.success("Role created successfully.");
       }
       setNewRoleName("");
@@ -291,17 +304,15 @@ function TeamManagementContent() {
     }
 
     const chosenRoleId = roleId.trim() || roles[0]?.id || "";
-    if (!email.trim() || !chosenRoleId) {
-      toast.error("Email and role are required.");
-      return;
-    }
+    const validInvite = validateWithToast(inviteOrgMemberSchema, {
+      email,
+      roleId: chosenRoleId,
+    });
+    if (!validInvite) return;
 
     setSubmitting(true);
     try {
-      await organizationApi.inviteMember(organizationId, {
-        email: email.trim(),
-        roleId: chosenRoleId,
-      });
+      await organizationApi.inviteMember(organizationId, validInvite);
       toast.success("Invitation sent successfully.");
       setEmail("");
       setRoleId("");

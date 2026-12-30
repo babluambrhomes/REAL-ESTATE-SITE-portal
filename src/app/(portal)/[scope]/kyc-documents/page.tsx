@@ -20,7 +20,8 @@ import {
 import toast from "react-hot-toast";
 import { PageLoader } from "@/components/ui/PageLoader";
 import { Can } from "@/guards/Can";
-import { getApiErrorMessage } from "@/helpers";
+import { getApiErrorMessage, validateWithToast } from "@/helpers";
+import { kycDocumentUploadSchema, kycFileSchema } from "@/modules/account/account.schema";
 import { usePermissions } from "@/helpers/usePermissions";
 import type {
   KycDocType,
@@ -249,15 +250,7 @@ function ManageDocumentsContent() {
 
   const handleFileChange = (selected: File | null) => {
     if (!selected) return;
-
-    if (!["application/pdf", "image/png", "image/jpeg"].includes(selected.type)) {
-      toast.error("Only PDF, PNG and JPG files are allowed.");
-      return;
-    }
-    if (selected.size > 10 * 1024 * 1024) {
-      toast.error("File size must be 10 MB or less.");
-      return;
-    }
+    if (!validateWithToast(kycFileSchema, selected)) return;
     setFile(selected);
   };
 
@@ -271,13 +264,15 @@ function ManageDocumentsContent() {
       toast.error("You do not have permission to upload KYC documents.");
       return;
     }
-    if (!file) {
-      toast.error("Please choose a file.");
-      return;
-    }
+    const valid = validateWithToast(kycDocumentUploadSchema, {
+      docType,
+      title: title.trim() || String(docType),
+      file,
+    });
+    if (!valid) return;
 
     upload.mutate(
-      { document: file, docType, title: title.trim() || String(docType) },
+      { document: valid.file, docType: valid.docType, title: valid.title || String(valid.docType) },
       {
         onSuccess: (response) => {
           toast.success(response?.message || "Document uploaded successfully.");

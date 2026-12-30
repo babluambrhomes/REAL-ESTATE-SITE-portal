@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { X, Calendar, Clock, MapPin, MessageCircle } from "lucide-react";
+import { validateWithToast } from "@/helpers";
+import { scheduleSiteVisitSchema } from "./crm.schema";
 
 export interface SiteVisitModalPayload {
   date?: string;
@@ -238,23 +240,28 @@ export const ScheduleSiteVisitModal = ({
             type="button"
             disabled={submitting}
             onClick={async () => {
-              const { startTime, endTime } = parseSlotTo24h(timeSlot);
-              const isoDatePrefix = /^\d{4}-\d{2}-\d{2}$/.test(date)
-                ? date
-                : new Date().toISOString().slice(0, 10);
-              const isoStartTime = `${isoDatePrefix}T${startTime}:00.000Z`;
-              const isoEndTime = endTime ? `${isoDatePrefix}T${endTime}:00.000Z` : undefined;
+              const valid = validateWithToast(scheduleSiteVisitSchema, {
+                date,
+                timeSlot,
+                visitType,
+                duration,
+                meetingPoint: meetingPoint.trim() || undefined,
+              });
+              if (!valid) return;
+              const { startTime, endTime } = parseSlotTo24h(valid.timeSlot);
+              const isoStartTime = `${valid.date}T${startTime}:00.000Z`;
+              const isoEndTime = endTime ? `${valid.date}T${endTime}:00.000Z` : undefined;
               setSubmitting(true);
               try {
                 await onSave?.({
-                  date,
-                  visitDate: date,
-                  timeSlot,
+                  date: valid.date,
+                  visitDate: valid.date,
+                  timeSlot: valid.timeSlot,
                   startTime: isoStartTime,
                   endTime: isoEndTime,
-                  visitType,
-                  duration,
-                  meetingPoint,
+                  visitType: valid.visitType,
+                  duration: valid.duration,
+                  meetingPoint: valid.meetingPoint,
                 });
                 onClose();
               } finally {

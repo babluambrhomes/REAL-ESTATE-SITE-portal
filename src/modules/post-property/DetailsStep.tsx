@@ -4,6 +4,10 @@ import Image from "next/image";
 import { Building2, Check, ChevronDown, Sparkles } from "lucide-react";
 import toast from "react-hot-toast";
 import {
+  hasSchemaField,
+  useListingFormSchemaContext,
+} from "@/modules/property/property.hooks";
+import {
   BHK_OPTIONS,
   FACING_OPTIONS,
   FLOOR_OPTIONS,
@@ -15,16 +19,193 @@ import {
   TOTAL_FLOOR_OPTIONS,
   type PostPropertyFormState,
 } from "./postProperty.constants";
-import { generateAiDescription, isPlotDomain, isResidentialDomain } from "./postProperty.helpers";
+import {
+  formatEnumLabel,
+  generateAiDescription,
+  isPlotDomain,
+  isResidentialDomain,
+} from "./postProperty.helpers";
 
 interface DetailsStepProps {
   form: PostPropertyFormState;
   onChange: <K extends keyof PostPropertyFormState>(key: K, value: PostPropertyFormState[K]) => void;
 }
 
+const AREA_UNIT_LABELS: Record<string, string> = {
+  sqft: "Sq.ft.",
+  sqmt: "Sq.m.",
+  sqyd: "Sq.yd.",
+  hectare: "Hectare",
+  acre: "Acre",
+};
+
+const CONSTRUCTION_STATUS_MAP: Record<string, string> = {
+  READY_TO_MOVE: "Ready to Move",
+  UNDER_CONSTRUCTION: "Under Construction",
+  NEW_LAUNCH: "New Launch",
+};
+
+const FURNISH_STATUS_MAP: Record<string, string> = {
+  FURNISHED: "Fully Furnished",
+  SEMI_FURNISHED: "Semi-Furnished",
+  UNFURNISHED: "Unfurnished",
+};
+
+const CORE_HANDLED_SCHEMA_KEYS = new Set([
+  // Common listing & config fields handled in Steps 1, 2, 4, 5, 6, 7
+  "title",
+  "description",
+  "listingType",
+  "images",
+  "floorPlans",
+  "tour360",
+  "addressLine",
+  "city",
+  "state",
+  "country",
+  "pincode",
+  "latitude",
+  "longitude",
+  "googleMapLink",
+  "ownershipType",
+  "listedBy",
+  "ageOfListing",
+  "amenities",
+  "nearbyPlaces",
+  "societyInfo",
+  "priceJustification",
+  "otherAdvantages",
+  "locationAdvantage",
+  "brochure",
+  "marketOutlook",
+  "reraNumber",
+  "registrationNumber",
+  "taxAssessment",
+  "encumbrance",
+  "contactName",
+  "contactPhone",
+  "contactEmail",
+  "metaTitle",
+  "metaDescription",
+  "metaKeywords",
+  "variantName",
+  "variantCode",
+  "transactionTypes",
+  "displayOrder",
+  // Core Step 3 fields already rendered explicitly above
+  "totalArea",
+  "totalAreaUnit",
+  "plotArea",
+  "plotAreaUnit",
+  "builtUpArea",
+  "builtUpAreaUnit",
+  "carpetArea",
+  "carpetAreaUnit",
+  "superBuiltUpArea",
+  "superBuiltUpAreaUnit",
+  "availabilityStatus",
+  "possessionDate",
+  "inventoryCount",
+  "bedrooms",
+  "bathrooms",
+  "balconies",
+  "floorNumber",
+  "totalFloors",
+  "furnishingStatus",
+  "furnishingItems",
+  "facing",
+  "societyName",
+  "towerName",
+  "projectName",
+  // Core Step 4 pricing fields
+  "price",
+  "mrpPrice",
+  "pricePerSqft",
+  "discountPercent",
+  "isNegotiable",
+  "bookingAmount",
+  "maintenanceCharges",
+  "otherCharges",
+  "monthlyRent",
+  "rentPerSqft",
+  "securityDeposit",
+  "maintenanceIncluded",
+  "lockInPeriodMonths",
+  "availableFrom",
+  "leaseAmount",
+  "leaseDurationMonths",
+  "leaseStartDate",
+  "renewalAllowed",
+  "renewalTerms",
+]);
+
 export function DetailsStep({ form, onChange }: DetailsStepProps) {
-  const isResidential = isResidentialDomain(form);
-  const isPlot = isPlotDomain(form);
+  const formSchema = useListingFormSchemaContext();
+  const detailKey = formSchema?.detailKey;
+
+  const isPlot =
+    detailKey === "plotDetails" ||
+    detailKey === "agriculturalLandDetails" ||
+    (!detailKey && isPlotDomain(form));
+  const isResidential = detailKey
+    ? [
+        "apartmentDetails",
+        "houseDetails",
+        "villaDetails",
+        "builderFloorDetails",
+        "penthouseDetails",
+        "studioDetails",
+        "pgRoomDetails",
+        "coLivingDetails",
+        "farmHouseDetails",
+        "flatDetails",
+      ].includes(detailKey)
+    : isResidentialDomain(form);
+
+  const dynamicExtraFields = (formSchema?.fields ?? []).filter(
+    (field) =>
+      !CORE_HANDLED_SCHEMA_KEYS.has(field.key) &&
+      field.type !== "images" &&
+      field.type !== "json"
+  );
+
+  const updateExtraDetail = (key: string, value: string | number | boolean) => {
+    onChange("extraDetails", {
+      ...form.extraDetails,
+      [key]: value,
+    });
+  };
+
+  const areaUnitOptions =
+    formSchema?.options?.areaUnit?.length
+      ? formSchema.options.areaUnit
+      : ["sqft", "sqmt", "sqyd", "hectare", "acre"];
+
+  const constructionOptions = (
+    formSchema?.options?.constructionStatus?.length
+      ? formSchema.options.constructionStatus
+      : ["READY_TO_MOVE", "UNDER_CONSTRUCTION", "NEW_LAUNCH"]
+  ).map((code) => CONSTRUCTION_STATUS_MAP[code] ?? formatEnumLabel(code));
+
+  const furnishOptions = (
+    formSchema?.options?.furnishingStatus?.length
+      ? formSchema.options.furnishingStatus
+      : ["FURNISHED", "SEMI_FURNISHED", "UNFURNISHED"]
+  ).map((code) => FURNISH_STATUS_MAP[code] ?? formatEnumLabel(code));
+
+  const facingOptions = (
+    formSchema?.options?.facingDirection?.length
+      ? formSchema.options.facingDirection
+      : FACING_OPTIONS
+  ).map((code) => formatEnumLabel(code).replace(/\s+/g, "-"));
+
+  const showBedrooms = isResidential && hasSchemaField(formSchema, "bedrooms");
+  const showFloors =
+    !isPlot &&
+    (hasSchemaField(formSchema, "floorNumber") || hasSchemaField(formSchema, "totalFloors"));
+  const showConstructionStatus = hasSchemaField(formSchema, "availabilityStatus");
+  const showFurnishing = !isPlot && hasSchemaField(formSchema, "furnishingStatus");
+  const showFacing = !formSchema || hasSchemaField(formSchema, "facing") || !isPlot;
 
   const dynamicAddressLine = [
     form.societyName,
@@ -86,7 +267,7 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
         </div>
 
         <div className="flex flex-wrap xl:flex-nowrap items-end justify-between gap-4">
-          {isResidential && (
+          {showBedrooms && (
             <div className="shrink-0">
               <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                 Configuration <span className="text-rose-500">*</span>
@@ -135,12 +316,16 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
               <div className="relative h-full border-l border-slate-200 bg-white flex items-center shrink-0">
                 <select
                   value={form.areaUnit}
-                  onChange={(e) => onChange("areaUnit", e.target.value as "sqft" | "sqyd" | "sqmt")}
+                  onChange={(e) =>
+                    onChange("areaUnit", e.target.value as PostPropertyFormState["areaUnit"])
+                  }
                   className="h-full pl-2 pr-6 text-[11px] text-slate-700 font-medium bg-transparent appearance-none cursor-pointer focus:outline-none"
                 >
-                  <option value="sqft">Sq.ft.</option>
-                  <option value="sqyd">Sq.yd.</option>
-                  <option value="sqmt">Sq.m.</option>
+                  {areaUnitOptions.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {AREA_UNIT_LABELS[unit] ?? unit}
+                    </option>
+                  ))}
                 </select>
                 <ChevronDown
                   size={11}
@@ -150,7 +335,7 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
             </div>
           </div>
 
-          {!isPlot && (
+          {showFloors && (
             <>
               <div className="min-w-[125px] flex-1">
                 <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
@@ -200,27 +385,29 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
             </>
           )}
 
-          <div className="shrink-0">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
-              Construction Status <span className="text-rose-500">*</span>
-            </label>
-            <div className="flex items-center gap-1.5">
-              {["Ready to Move", "Under Construction"].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => onChange("constructionStatus", st)}
-                  className={`h-9 px-3 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
-                    form.constructionStatus === st
-                      ? "bg-[#EAF2FF] text-[#1865F2] border-[#BFDBFE]"
-                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
+          {showConstructionStatus && (
+            <div className="shrink-0">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                Construction Status <span className="text-rose-500">*</span>
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {constructionOptions.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => onChange("constructionStatus", st)}
+                    className={`h-9 px-3 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                      form.constructionStatus === st
+                        ? "bg-[#EAF2FF] text-[#1865F2] border-[#BFDBFE]"
+                        : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -262,56 +449,61 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
       </div>
 
       {/* Furnish Type, Facing & Inclusions */}
-      {!isPlot && (
+      {(showFurnishing || showFacing) && (
         <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-4">
           <div className="flex flex-wrap items-center gap-8">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
-                Furnish Type <span className="text-rose-500">*</span>
-              </label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {FURNISH_TYPES.map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => onChange("furnishType", f)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                      form.furnishType === f
-                        ? "bg-[#EAF2FF] text-[#1865F2] border-[#1865F2]"
-                        : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                    }`}
-                  >
-                    {f}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
-                Facing <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <select
-                  value={form.facing}
-                  onChange={(e) => onChange("facing", e.target.value)}
-                  className="h-8.5 pl-3 pr-7 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white appearance-none cursor-pointer focus:outline-none focus:border-[#1865F2] font-medium"
-                >
-                  {FACING_OPTIONS.map((dir) => (
-                    <option key={dir} value={dir}>
-                      {dir}
-                    </option>
+            {showFurnishing && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                  Furnish Type <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(furnishOptions.length ? furnishOptions : FURNISH_TYPES).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => onChange("furnishType", f)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        form.furnishType === f
+                          ? "bg-[#EAF2FF] text-[#1865F2] border-[#1865F2]"
+                          : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                      }`}
+                    >
+                      {f}
+                    </button>
                   ))}
-                </select>
-                <ChevronDown
-                  size={12}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                />
+                </div>
               </div>
-            </div>
+            )}
+
+            {showFacing && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                  Facing <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={form.facing}
+                    onChange={(e) => onChange("facing", e.target.value)}
+                    className="h-8.5 pl-3 pr-7 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white appearance-none cursor-pointer focus:outline-none focus:border-[#1865F2] font-medium"
+                  >
+                    {facingOptions.map((dir) => (
+                      <option key={dir} value={dir}>
+                        {dir}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={12}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 pt-2">
+          {!isPlot && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 pt-2">
             {INCLUSION_GRID_ITEMS.map((item) => {
               const count = form.inclusions[item.key] ?? 0;
               return (
@@ -388,7 +580,8 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
                 </button>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -429,6 +622,114 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Dynamic Type-Specific Specifications from Backend Schema (PG, Co-Living, Agricultural Land, Penthouse, Builder Floor, etc.) */}
+      {dynamicExtraFields.length > 0 && (
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[14px] font-bold text-[#1865F2]">
+              <span className="w-[3px] h-4 bg-[#1865F2] rounded-full inline-block" />
+              <span>
+                {formatEnumLabel(form.listingType || form.selectedSubtype)} Specific Details
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-slate-400">
+              {dynamicExtraFields.length} optional specification(s)
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {dynamicExtraFields.map((field) => {
+              const currentValue = form.extraDetails?.[field.key];
+              if (field.type === "boolean") {
+                const boolVal = Boolean(currentValue);
+                return (
+                  <button
+                    key={field.key}
+                    type="button"
+                    onClick={() => updateExtraDetail(field.key, !boolVal)}
+                    className={`h-10 px-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold transition-colors cursor-pointer ${
+                      boolVal
+                        ? "bg-[#EAF2FF] border-[#1865F2] text-[#1865F2]"
+                        : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    <span>{field.label}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        boolVal ? "bg-[#1865F2] text-white" : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {boolVal ? "Yes" : "No"}
+                    </span>
+                  </button>
+                );
+              }
+
+              if (field.type === "select" && Array.isArray(field.options) && field.options.length > 0) {
+                return (
+                  <div key={field.key}>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                      {field.label}
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={typeof currentValue === "string" ? currentValue : ""}
+                        onChange={(e) => updateExtraDetail(field.key, e.target.value)}
+                        className="w-full h-10 pl-3 pr-7 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white appearance-none cursor-pointer focus:outline-none focus:border-[#1865F2]"
+                      >
+                        <option value="">Select {field.label}</option>
+                        {field.options.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {formatEnumLabel(opt)}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        size={12}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                      />
+                    </div>
+                  </div>
+                );
+              }
+
+              if (field.type === "textarea") {
+                return (
+                  <div key={field.key} className="sm:col-span-2 lg:col-span-3">
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                      {field.label}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={currentValue !== undefined ? String(currentValue) : ""}
+                      onChange={(e) => updateExtraDetail(field.key, e.target.value)}
+                      placeholder={`Enter ${field.label.toLowerCase()}...`}
+                      className="w-full p-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white resize-none"
+                    />
+                  </div>
+                );
+              }
+
+              return (
+                <div key={field.key}>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                    {field.label}
+                  </label>
+                  <input
+                    type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+                    min={field.type === "number" ? 0 : undefined}
+                    value={currentValue !== undefined ? String(currentValue) : ""}
+                    onChange={(e) => updateExtraDetail(field.key, e.target.value)}
+                    placeholder={`Enter ${field.label.toLowerCase()}`}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
+                  />
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

@@ -1,15 +1,17 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Check, Download } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
 import { PageLoader } from "@/components/ui/PageLoader";
-import { getApiErrorMessage } from "@/helpers";
+import { getApiErrorMessage, validateWithToast } from "@/helpers";
+import { accountProfileSchema } from "@/modules/account/account.schema";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useDashboardSummary } from "@/modules/dashboard/dashboard.hooks";
+import { organizationApi } from "@/modules/organization/organization.api";
 import { sellerApi, type SellerProfile } from "@/modules/seller/seller.api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { updateUser } from "@/store/auth.slice";
@@ -18,6 +20,7 @@ import {
   ACCOUNT_STEPPER,
   buildInitialAccountForm,
   computeProfileCompletionPercent,
+  dedupeRepeatedTrailingWords,
   DEFAULT_AVATAR_URL,
   getIncompleteAccountTab,
   isAccountTabId,
@@ -42,21 +45,29 @@ interface AccountWorkspaceProps {
 
 function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspaceProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   const user = useAppSelector((state) => state.auth.user);
-  const { can, canAny, canPath, workspace } = usePermissions();
+  const { can, canAny, canPath, workspace, isOrganization, organizationId } = usePermissions();
   const safeReturnTo =
     returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") && canPath(returnTo.split("?")[0])
       ? returnTo
       : null;
   const { data: dashboardSummary, isLoading: isSummaryLoading } = useDashboardSummary();
 
-  const canUpdateProfile = can("sellerProfile.update");
+  const canUpdateProfile = isOrganization
+    ? canAny(["organization.update", "sellerProfile.update"])
+    : can("sellerProfile.update");
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const editedKeysRef = useRef<Set<keyof AccountProfileForm>>(new Set());
 
-  const [activeTab, setActiveTab] = useState<AccountTabId>(() => initialTab);
+  const [tabOverride, setTabOverride] = useState<{
+    fromParam: AccountTabId;
+    tab: AccountTabId;
+  } | null>(null);
+  const activeTab: AccountTabId =
+    tabOverride && tabOverride.fromParam === initialTab ? tabOverride.tab : initialTab;
   const [showCompletionSummary, setShowCompletionSummary] = useState(false);
   const [form, setForm] = useState<AccountProfileForm>(() => initialForm);
   const [isSaving, setIsSaving] = useState(false);
@@ -110,6 +121,19 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
     []
   );
 
+  const switchAccountTab = useCallback(
+    (tab: AccountTabId) => {
+      setShowCompletionSummary(false);
+      setTabOverride({ fromParam: initialTab, tab });
+      const params = new URLSearchParams(
+        typeof window !== "undefined" ? window.location.search : ""
+      );
+      params.set("tab", tab);
+      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    },
+    [initialTab, pathname, router]
+  );
+
   const handleSaveDraft = () => {
     saveStoredAccountDraft(form);
     toast.success("Profile draft saved!");
@@ -121,12 +145,18 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
       return;
     }
 
-    if (!form.fullName.trim()) {
-      toast.error("Please enter your Full Name.");
-      return;
+    const sanitizedFullName = dedupeRepeatedTrailingWords(form.fullName);
+    const validProfile = validateWithToast(accountProfileSchema, {
+      ...form,
+      fullName: sanitizedFullName,
+    });
+    if (!validProfile) return;
+
+    if (sanitizedFullName !== form.fullName) {
+      setForm((prev) => ({ ...prev, fullName: sanitizedFullName }));
     }
 
-    const nameParts = form.fullName.trim().split(/\s+/);
+    const nameParts = sanitizedFullName.trim().split(/\s+/);
     const firstName = nameParts[0] || "";
     const lastName = nameParts.slice(1).join(" ");
 
@@ -170,29 +200,55 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
       const sellerHeadline =
         form.headline.trim() || form.agencyName.trim() || form.professionalType.trim();
 
-      await sellerApi.updateMyProfile({
-        name: form.fullName.trim(),
-        ...(sellerHeadline ? { headline: sellerHeadline } : {}),
-        ...(aboutText ? { about: aboutText } : {}),
-        ...(!Number.isNaN(parsedExp) && parsedExp >= 0 ? { experienceYears: parsedExp } : {}),
-        ...(form.specializations.length > 0 ? { specializations: form.specializations } : {}),
-        ...(form.languages.length > 0 ? { languages: form.languages } : {}),
-        ...(sellerAddress ? { addressLine: sellerAddress } : {}),
-        ...(sellerCity ? { city: sellerCity } : {}),
-        ...(sellerState ? { state: sellerState } : {}),
-        country: "India",
-        ...(sellerPincode.length === 6 ? { pincode: sellerPincode } : {}),
-        ...(form.mobileNumber.trim() ? { contactPhone: form.mobileNumber.trim() } : {}),
-        ...(form.emailAddress.trim() ? { contactEmail: form.emailAddress.trim() } : {}),
-        showContactToBuyers: form.showContactToBuyers,
-        isAvailable: form.isAvailable,
-        ...(!Number.isNaN(parsedHappyClients) && parsedHappyClients >= 0
-          ? { happyClientsCount: parsedHappyClients }
-          : {}),
-        ...(!Number.isNaN(parsedResponseMins) && parsedResponseMins > 0
-          ? { responseTimeMinutes: parsedResponseMins }
-          : {}),
-      });
+      if (isOrganization && organizationId) {
+        const orgName = form.agencyName.trim();
+        await organizationApi.updateOrganization(organizationId, {
+          ...(orgName.length >= 2 ? { name: orgName } : {}),
+          ...(sellerHeadline ? { headline: sellerHeadline } : {}),
+          ...(aboutText ? { about: aboutText, description: aboutText } : {}),
+          ...(!Number.isNaN(parsedExp) && parsedExp >= 0 ? { experienceYears: parsedExp } : {}),
+          ...(form.specializations.length > 0 ? { specializations: form.specializations } : {}),
+          ...(form.languages.length > 0 ? { languages: form.languages } : {}),
+          ...(sellerAddress ? { addressLine: sellerAddress } : {}),
+          ...(sellerCity ? { city: sellerCity } : {}),
+          ...(sellerState ? { state: sellerState } : {}),
+          country: "India",
+          ...(sellerPincode.length === 6 ? { pincode: sellerPincode } : {}),
+          ...(form.mobileNumber.trim() ? { contactPhone: form.mobileNumber.trim() } : {}),
+          ...(form.emailAddress.trim() ? { contactEmail: form.emailAddress.trim() } : {}),
+          ...(form.reraNumber.trim() ? { reraNumber: form.reraNumber.trim() } : {}),
+          showContactToBuyers: form.showContactToBuyers,
+          isAvailable: form.isAvailable,
+          ...(!Number.isNaN(parsedResponseMins) && parsedResponseMins > 0
+            ? { responseTimeMinutes: parsedResponseMins }
+            : {}),
+        });
+      } else {
+        // Note: omit `name` here because userApi.updateProfile already sets firstName/lastName cleanly;
+        // sending `name` to PUT /sellers/me overwrites person.firstName while leaving lastName intact.
+        await sellerApi.updateMyProfile({
+          ...(sellerHeadline ? { headline: sellerHeadline } : {}),
+          ...(aboutText ? { about: aboutText } : {}),
+          ...(!Number.isNaN(parsedExp) && parsedExp >= 0 ? { experienceYears: parsedExp } : {}),
+          ...(form.specializations.length > 0 ? { specializations: form.specializations } : {}),
+          ...(form.languages.length > 0 ? { languages: form.languages } : {}),
+          ...(sellerAddress ? { addressLine: sellerAddress } : {}),
+          ...(sellerCity ? { city: sellerCity } : {}),
+          ...(sellerState ? { state: sellerState } : {}),
+          country: "India",
+          ...(sellerPincode.length === 6 ? { pincode: sellerPincode } : {}),
+          ...(form.mobileNumber.trim() ? { contactPhone: form.mobileNumber.trim() } : {}),
+          ...(form.emailAddress.trim() ? { contactEmail: form.emailAddress.trim() } : {}),
+          showContactToBuyers: form.showContactToBuyers,
+          isAvailable: form.isAvailable,
+          ...(!Number.isNaN(parsedHappyClients) && parsedHappyClients >= 0
+            ? { happyClientsCount: parsedHappyClients }
+            : {}),
+          ...(!Number.isNaN(parsedResponseMins) && parsedResponseMins > 0
+            ? { responseTimeMinutes: parsedResponseMins }
+            : {}),
+        });
+      }
 
       const updatedServerUser = extractUserFromProfileResponse(userProfileRes);
       if (updatedServerUser) {
@@ -225,7 +281,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
 
       toast.success("Profile saved successfully!");
       if (nextTab) {
-        setActiveTab(nextTab);
+        switchAccountTab(nextTab);
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } catch (err) {
@@ -371,41 +427,54 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 sm:p-4 shadow-2xs flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
-        {ACCOUNT_STEPPER.map((item) => {
-          const isActive = activeTab === item.id;
-          const isAllCompleted = showCompletionSummary || profilePercentage >= 100;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setShowCompletionSummary(false);
-                setActiveTab(item.id);
-              }}
-              className="flex items-center gap-2.5 cursor-pointer group shrink-0"
-            >
-              <div
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors shrink-0 ${
-                  isActive || isAllCompleted
-                    ? "bg-[#1865F2] text-white shadow-xs"
-                    : "bg-[#1865F2]/10 text-[#1865F2] group-hover:bg-[#1865F2] group-hover:text-white"
+      <div className="rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 shadow-2xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {ACCOUNT_STEPPER.map((item, idx) => {
+            const activeIndex = ACCOUNT_STEPPER.findIndex((s) => s.id === activeTab);
+            const isActive = activeTab === item.id && !showCompletionSummary;
+            const isCompleted =
+              showCompletionSummary || profilePercentage >= 100 || idx < activeIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => switchAccountTab(item.id)}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-[#EFF6FF] border-[#1865F2] shadow-2xs"
+                    : isCompleted
+                      ? "bg-emerald-50/50 border-emerald-200/80 hover:border-emerald-300"
+                      : "bg-slate-50/60 border-slate-200/70 hover:bg-slate-50 hover:border-slate-300"
                 }`}
               >
-                {item.num}
-              </div>
-              <span
-                className={`text-xs whitespace-nowrap transition-colors ${
-                  isActive || isAllCompleted
-                    ? "font-bold text-[#0B132B]"
-                    : "font-medium text-slate-600 group-hover:text-[#0B132B]"
-                }`}
-              >
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
+                <div
+                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors shrink-0 ${
+                    isActive
+                      ? "bg-[#1865F2] text-white shadow-xs"
+                      : isCompleted
+                        ? "bg-emerald-500 text-white"
+                        : "bg-white border border-slate-200 text-slate-600"
+                  }`}
+                >
+                  {isCompleted && !isActive ? <Check size={13} strokeWidth={2.5} /> : item.num}
+                </div>
+                <div className="min-w-0">
+                  <span
+                    className={`block text-[11.5px] leading-tight truncate ${
+                      isActive
+                        ? "font-bold text-[#1865F2]"
+                        : isCompleted
+                          ? "font-semibold text-emerald-800"
+                          : "font-semibold text-slate-600"
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {showCompletionSummary ? (
@@ -414,29 +483,17 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
           scopePrefix={workspace?.type === "ORGANIZATION" ? "/organization" : "/seller"}
           publicSlug={form.publicSlug}
           profilePercentage={profilePercentage}
-          onSelectTab={(tab) => {
-            setShowCompletionSummary(false);
-            setActiveTab(tab);
-          }}
-          onCancel={() => {
-            setShowCompletionSummary(false);
-            setActiveTab("security");
-          }}
-          onContinue={() => {
-            setShowCompletionSummary(false);
-            setActiveTab("my-profile");
-          }}
+          onSelectTab={(tab) => switchAccountTab(tab)}
+          onCancel={() => switchAccountTab("security")}
+          onContinue={() => switchAccountTab("my-profile")}
         />
-      ) : activeTab === "my-profile" && profilePercentage >= 100 ? (
+      ) : activeTab === "my-profile" && !isSummaryLoading && profilePercentage >= 100 ? (
         <ProfileCompletedView
           variant="overview"
           scopePrefix={workspace?.type === "ORGANIZATION" ? "/organization" : "/seller"}
           publicSlug={form.publicSlug}
           profilePercentage={profilePercentage}
-          onSelectTab={(tab) => {
-            setShowCompletionSummary(false);
-            setActiveTab(tab === "my-profile" ? "personal-info" : tab);
-          }}
+          onSelectTab={(tab) => switchAccountTab(tab === "my-profile" ? "personal-info" : tab)}
         />
       ) : (
         activeTab === "my-profile" && (
@@ -448,7 +505,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
             recommendedTab={recommendedTab}
             isSummaryLoading={isSummaryLoading}
             canUpdateProfile={canUpdateProfile}
-            onSelectTab={setActiveTab}
+            onSelectTab={switchAccountTab}
             onTriggerAvatarUpload={() => avatarInputRef.current?.click()}
           />
         )
@@ -463,7 +520,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
           onTriggerAvatarUpload={() => avatarInputRef.current?.click()}
           onRemoveAvatar={handleRemoveAvatar}
           onSaveDraft={handleSaveDraft}
-          onBack={() => setActiveTab("my-profile")}
+          onBack={() => switchAccountTab("my-profile")}
           onSaveAndContinue={() => void handleSaveProfile("business-info")}
         />
       )}
@@ -475,7 +532,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
           isSaving={isSaving}
           onChange={updateFormField}
           onSaveDraft={handleSaveDraft}
-          onBack={() => setActiveTab("personal-info")}
+          onBack={() => switchAccountTab("personal-info")}
           onSaveAndContinue={() => void handleSaveProfile("verification")}
         />
       )}
@@ -485,8 +542,8 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
           form={form}
           canUpdateProfile={canUpdateProfile}
           onSaveDraft={handleSaveDraft}
-          onBack={() => setActiveTab("business-info")}
-          onContinue={() => setActiveTab("public-profile")}
+          onBack={() => switchAccountTab("business-info")}
+          onContinue={() => switchAccountTab("public-profile")}
         />
       )}
 
@@ -497,7 +554,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
           isSaving={isSaving}
           onChange={updateFormField}
           onSaveDraft={handleSaveDraft}
-          onBack={() => setActiveTab("verification")}
+          onBack={() => switchAccountTab("verification")}
           onSaveAndContinue={() => void handleSaveProfile("security")}
         />
       )}
@@ -505,7 +562,7 @@ function AccountWorkspace({ initialTab, initialForm, returnTo }: AccountWorkspac
       {!showCompletionSummary && activeTab === "security" && (
         <SecurityTab
           canUpdateProfile={canAny(["account.update", "sellerProfile.update"])}
-          onBack={() => setActiveTab("public-profile")}
+          onBack={() => switchAccountTab("public-profile")}
           onFinish={() => setShowCompletionSummary(true)}
         />
       )}
@@ -527,7 +584,7 @@ function AccountSettingsInner() {
   const user = useAppSelector((state) => state.auth.user);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const workspaceId = useAppSelector((state) => state.workspace.selectedWorkspaceId);
-  const { can } = usePermissions();
+  const { can, canAny, isOrganization, organizationId } = usePermissions();
 
   const paramTab = searchParams.get("tab");
   const initialTab: AccountTabId = isAccountTabId(paramTab) ? paramTab : "my-profile";
@@ -536,6 +593,8 @@ function AccountSettingsInner() {
   const userProfileQuery = useQuery({
     queryKey: ["user", "profile", user?.id ?? "anon"],
     enabled: isAuthenticated,
+    staleTime: 1000 * 60 * 2,
+    refetchOnWindowFocus: false,
     queryFn: async () => {
       try {
         const res = await userApi.getProfile();
@@ -553,10 +612,46 @@ function AccountSettingsInner() {
   }, [dispatch, userProfileQuery.data]);
 
   const sellerProfileQuery = useQuery<SellerProfile | null>({
-    queryKey: ["seller", "me", workspaceId ?? "individual"],
-    enabled: isAuthenticated && can("sellerProfile.read"),
+    queryKey: ["seller", "me", workspaceId ?? "individual", isOrganization ? organizationId : "ind"],
+    enabled: isAuthenticated && (isOrganization ? canAny(["organization.read", "sellerProfile.read"]) : can("sellerProfile.read")),
+    staleTime: 1000 * 60 * 2,
+    refetchOnWindowFocus: false,
     queryFn: async () => {
       try {
+        if (isOrganization && organizationId) {
+          const res = await organizationApi.getOrganization(organizationId);
+          const org = res?.data as
+            | {
+                id?: string;
+                name?: string;
+                description?: string | null;
+                website?: string | null;
+                registrationNumber?: string | null;
+                gstNumber?: string | null;
+                panNumber?: string | null;
+                yearEstablished?: number | null;
+                employeeCount?: number | null;
+                sellerProfile?: { id?: string; slug?: string } | null;
+              }
+            | undefined;
+          if (!org) return null;
+          return {
+            id: org.sellerProfile?.id ?? org.id ?? organizationId,
+            sellerType: "ORGANIZATION",
+            slug: org.sellerProfile?.slug,
+            about: org.description ?? undefined,
+            organization: {
+              name: org.name,
+              description: org.description ?? undefined,
+              website: org.website ?? undefined,
+              registrationNumber: org.registrationNumber ?? undefined,
+              gstNumber: org.gstNumber ?? undefined,
+              yearEstablished: org.yearEstablished ?? undefined,
+              employeeCount: org.employeeCount ?? undefined,
+            },
+          } as SellerProfile;
+        }
+
         const res = await sellerApi.getMyProfile();
         return (res?.data ?? null) as SellerProfile | null;
       } catch {
@@ -566,7 +661,7 @@ function AccountSettingsInner() {
   });
 
   const resolvedUser = userProfileQuery.data ?? user;
-  const sessionKey = `${user?.id ?? "anon"}-${initialTab}`;
+  const sessionKey = `${user?.id ?? "anon"}-${workspaceId ?? "individual"}`;
   const initialForm = buildInitialAccountForm(resolvedUser, sellerProfileQuery.data);
 
   return (

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { validateWithToast } from "@/helpers";
+import { scheduleFollowUpSchema } from "./crm.schema";
 
 export interface FollowUpPayload {
   type: "CALL" | "WHATSAPP" | "EMAIL" | "MEETING";
@@ -28,13 +30,18 @@ export const ScheduleFollowUpModal = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!followUpTime) return;
+    const valid = validateWithToast(scheduleFollowUpSchema, {
+      type,
+      followUpTime,
+      message: message.trim() || undefined,
+    });
+    if (!valid) return;
     setSubmitting(true);
     try {
       await onSave({
-        type,
-        followUpTime: new Date(followUpTime).toISOString(),
-        message: message.trim() || undefined,
+        type: valid.type,
+        followUpTime: new Date(valid.followUpTime).toISOString(),
+        message: valid.message,
       });
       setFollowUpTime("");
       setMessage("");

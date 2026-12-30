@@ -25,7 +25,9 @@ import {
 import {
   getApiErrorMessage as getErrorMessage,
   getApiErrorStatus as getErrorStatus,
+  validateWithToast,
 } from "@/helpers";
+import { propertyFaqSchema } from "./content.schema";
 import { usePermissions } from "@/helpers/usePermissions";
 
 function extractFaqList(payload: unknown): PropertyFaq[] {
@@ -122,7 +124,7 @@ export function PropertyFaqsManager({
   const createMutation = useMutation({
     mutationFn: () =>
       propertyApi.createPropertyFaq({
-        propertyId: activePropertyId,
+        listingId: activePropertyId,
         question: question.trim(),
         answer: answer.trim(),
         displayOrder: faqs.length + 1,
@@ -199,21 +201,21 @@ export function PropertyFaqsManager({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activePropertyId) {
-      toast.error("Please select a property first.");
-      return;
-    }
-    if (!question.trim() || !answer.trim()) {
-      toast.error("Please fill in both question and answer.");
-      return;
-    }
+    const valid = validateWithToast(propertyFaqSchema, {
+      listingId: activePropertyId,
+      question,
+      answer,
+      isActive,
+    });
+    if (!valid) return;
+
     if (editingFaq) {
       updateMutation.mutate({
         id: editingFaq.id,
         payload: {
-          question: question.trim(),
-          answer: answer.trim(),
-          isActive,
+          question: valid.question,
+          answer: valid.answer,
+          isActive: valid.isActive,
         },
       });
     } else {

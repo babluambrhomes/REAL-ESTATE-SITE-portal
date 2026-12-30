@@ -6,8 +6,9 @@ export type AddOnCategory = "LISTING" | "LEADS" | "TEAM" | "BOOST";
 export type PaymentPurpose = "SUBSCRIPTION" | "ADD_ON";
 
 export interface PlanLimits {
-  propertyListings?: number;
   activeListings?: number;
+  propertyListings?: number;
+  leadsPerListing?: number;
   leadsPerProperty?: number;
   teamMembers?: number;
   [key: string]: number | boolean | string | undefined;
@@ -411,25 +412,20 @@ export function buildPlanFeatureLines(
 ): string[] {
   const lines: string[] = [];
 
-  if (typeof limits?.propertyListings === "number") {
+  const listingLimit = limits?.activeListings ?? limits?.propertyListings;
+  if (typeof listingLimit === "number") {
     lines.push(
-      limits.propertyListings < 0
-        ? "Unlimited Property Listings"
-        : `List up to ${limits.propertyListings} Properties`
-    );
-  }
-  if (typeof limits?.activeListings === "number") {
-    lines.push(
-      limits.activeListings < 0
+      listingLimit < 0
         ? "Unlimited Active Listings"
-        : `${limits.activeListings} Active Listings`
+        : `${listingLimit} Active Listings`
     );
   }
-  if (typeof limits?.leadsPerProperty === "number") {
+  const leadsLimit = limits?.leadsPerListing ?? limits?.leadsPerProperty;
+  if (typeof leadsLimit === "number") {
     lines.push(
-      limits.leadsPerProperty < 0
-        ? "Unlimited Buyer Leads per Property"
-        : `${limits.leadsPerProperty} Buyer Enquiries / Property`
+      leadsLimit < 0
+        ? "Unlimited Buyer Enquiries / Listing"
+        : `${leadsLimit} Buyer Enquiries / Listing`
     );
   }
   if (typeof limits?.teamMembers === "number" && limits.teamMembers > 1) {

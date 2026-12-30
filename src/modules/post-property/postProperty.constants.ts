@@ -73,7 +73,7 @@ export interface PostPropertyFormState {
   longitude?: number;
   bhk: string;
   builtUpArea: string;
-  areaUnit: "sqft" | "sqyd" | "sqmt";
+  areaUnit: "sqft" | "sqmt" | "sqyd" | "hectare" | "acre";
   floorNumber: string;
   totalFloor: string;
   constructionStatus: string;
@@ -82,6 +82,7 @@ export interface PostPropertyFormState {
   facing: string;
   inclusions: Record<string, number>;
   floorPlanCounts: Record<string, number>;
+  extraDetails: Record<string, string | number | boolean>;
   salesPrice: string;
   pricePerSqft: string;
   totalPrice: string;
@@ -120,9 +121,10 @@ export const RESIDENTIAL_SUBTYPES = [
   { id: "house", label: "Independent House", img: "/images/subtypes/independent_house.png" },
   { id: "villa", label: "Villa", img: "/images/subtypes/villa.png" },
   { id: "floor", label: "Builder Floor", img: "/images/subtypes/builder_floor.png" },
-  { id: "studio", label: "Studio", img: "/images/subtypes/studio.png" },
   { id: "penthouse", label: "Penthouse", img: "/images/subtypes/penthouse.png" },
-  { id: "farmhouse", label: "Farm House", img: "/images/subtypes/farm_house.png" },
+  { id: "studio", label: "Studio", img: "/images/subtypes/studio.png" },
+  { id: "pg", label: "PG Room", img: "/categories/pg_coliving.png" },
+  { id: "coliving", label: "Co-Living", img: "/categories/pg_coliving.png" },
 ];
 
 export const COMMERCIAL_SUBTYPES = [
@@ -148,28 +150,57 @@ export const LISTING_TYPE_UI: Record<string, { label: string; img: string }> = {
   SHOWROOM: { label: "Showroom", img: "/images/properties/property-4-clean.png" },
   COMMERCIAL_BUILDING: { label: "Commercial Building", img: "/images/properties/night-tower-figma.jpg" },
   WAREHOUSE: { label: "Warehouse", img: "/images/properties/terraces-max-estate-clean.png" },
+  PG: { label: "PG Room", img: "/categories/pg_coliving.png" },
+  PG_ROOM: { label: "PG Room", img: "/categories/pg_coliving.png" },
+  CO_LIVING: { label: "Co-Living", img: "/categories/pg_coliving.png" },
+  PG_CO_LIVING: { label: "PG / Co-Living", img: "/categories/pg_coliving.png" },
 };
+
+export const PG_ONLY_LISTING_TYPES = new Set([
+  "PG_ROOM",
+  "CO_LIVING",
+  "PG",
+  "PG_CO_LIVING",
+]);
 
 export const DOMAIN_LISTING_TYPE_GROUPS: Record<
   Exclude<PropertyDomainType, "All">,
   readonly string[]
 > = {
-  Residential: ["APARTMENT", "HOUSE", "VILLA"],
+  Residential: [
+    "APARTMENT",
+    "HOUSE",
+    "VILLA",
+    "BUILDER_FLOOR",
+    "PENTHOUSE",
+    "STUDIO",
+    "PG_ROOM",
+    "CO_LIVING",
+  ],
   Commercial: [
     "COMMERCIAL_OFFICE",
     "COMMERCIAL_SHOP",
     "SHOWROOM",
     "COMMERCIAL_BUILDING",
     "WAREHOUSE",
+    "PG_ROOM",
+    "CO_LIVING",
   ],
-  "Plot/Land": ["PLOT"],
+  "Plot/Land": ["PLOT", "AGRICULTURAL_LAND", "FARM_HOUSE"],
 };
 
 export const DEFAULT_LISTING_TYPE_OPTIONS: readonly string[] = [
   "APARTMENT",
   "HOUSE",
   "VILLA",
+  "BUILDER_FLOOR",
+  "PENTHOUSE",
+  "STUDIO",
   "PLOT",
+  "AGRICULTURAL_LAND",
+  "FARM_HOUSE",
+  "PG_ROOM",
+  "CO_LIVING",
   "COMMERCIAL_SHOP",
   "COMMERCIAL_OFFICE",
   "COMMERCIAL_BUILDING",
@@ -177,17 +208,22 @@ export const DEFAULT_LISTING_TYPE_OPTIONS: readonly string[] = [
   "WAREHOUSE",
 ];
 
-export const DEFAULT_TRANSACTION_TYPE_OPTIONS: readonly string[] = ["SALE", "RENT", "LEASE"];
+// Temporarily commented out "LEASE" per requirement; Rent is default first, followed by Sell.
+export const DEFAULT_TRANSACTION_TYPE_OPTIONS: readonly string[] = ["RENT", "SALE"]; // "LEASE"
 
 export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   SALE: "Sell",
   RENT: "Rent",
   LEASE: "Lease",
+  PG: "PG / Co-Living",
+  CO_LIVING: "PG / Co-Living",
+  PG_CO_LIVING: "PG / Co-Living",
 };
 
 export const PLOT_SUBTYPES = [
   { id: "plot", label: "Plot", img: "/categories/land.png" },
   { id: "agri", label: "Agricultural Land", img: "/categories/farm_house.png" },
+  { id: "farmhouse", label: "Farm House", img: "/images/subtypes/farm_house.png" },
 ];
 
 export const POPULAR_LOCATIONS = [
@@ -255,7 +291,16 @@ export const TOTAL_FLOOR_OPTIONS = [
 ];
 
 export const FURNISH_TYPES = ["Fully Furnished", "Semi-Furnished", "Unfurnished"] as const;
-export const FACING_OPTIONS = ["East", "North", "West", "South", "North-East", "North-West"] as const;
+export const FACING_OPTIONS = [
+  "East",
+  "North",
+  "West",
+  "South",
+  "North-East",
+  "North-West",
+  "South-East",
+  "South-West",
+] as const;
 
 export const INCLUSION_GRID_ITEMS: InclusionGridItem[] = [
   { key: "ac", label: "AC", iconSrc: "/semifurnished_icon/ac.png" },
@@ -402,9 +447,9 @@ export const INITIAL_POST_PROPERTY_STATE: PostPropertyFormState = {
   agencyName: "",
   reraNumber: "",
   propertyType: "Residential",
-  propertyCategory: "Sell",
+  propertyCategory: "Rent",
   listingType: "APARTMENT",
-  transactionType: "SALE",
+  transactionType: "RENT",
   societyName: "",
   selectedSubtype: "Apartment",
 
@@ -450,6 +495,7 @@ export const INITIAL_POST_PROPERTY_STATE: PostPropertyFormState = {
     Bathrooms: 2,
     Balconies: 2,
   },
+  extraDetails: {},
 
   salesPrice: "",
   pricePerSqft: "",

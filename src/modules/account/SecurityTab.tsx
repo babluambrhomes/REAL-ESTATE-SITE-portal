@@ -18,8 +18,9 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
-import { getApiErrorMessage } from "@/helpers";
+import { getApiErrorMessage, validateWithToast } from "@/helpers";
 import { authApi } from "@/modules/auth/auth.api";
+import { updatePasswordSchema } from "@/modules/account/account.schema";
 import {
   loadAccountPreferences,
   saveAccountPreferences,
@@ -84,24 +85,18 @@ export function SecurityTab({
   ];
 
   const handleUpdatePassword = async () => {
-    if (!currentPassword) {
-      toast.error("Please enter your current password.");
-      return;
-    }
-    if (passwordRules.some((r) => !r.met)) {
-      toast.error("New password does not meet all security requirements.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error("New password and confirmation do not match.");
-      return;
-    }
+    const valid = validateWithToast(updatePasswordSchema, {
+      currentPassword,
+      newPassword,
+      confirmPassword,
+    });
+    if (!valid) return;
 
     setUpdatingPassword(true);
     try {
       const res = await authApi.updatePassword({
-        currentPassword,
-        newPassword,
+        currentPassword: valid.currentPassword,
+        newPassword: valid.newPassword,
       });
       toast.success(res?.message || "Password updated successfully!");
       setCurrentPassword("");

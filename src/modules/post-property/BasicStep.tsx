@@ -55,7 +55,7 @@ const PROPERTY_DOMAINS: Array<{
   label: string;
   icon: typeof Building2;
 }> = [
-  { id: "All", label: "All", icon: MapPin },
+  // { id: "All", label: "All", icon: MapPin }, // Removed per requirement
   { id: "Residential", label: "Residential", icon: Building2 },
   { id: "Commercial", label: "Commercial", icon: Store },
   { id: "Plot/Land", label: "Plot/Land", icon: MapPin },
@@ -89,10 +89,15 @@ export function BasicStep({
   const contextSchema = useListingFormSchemaContext();
   const activeSchema = formSchema ?? contextSchema;
 
-  const transactionOptions =
+  // Temporarily hide LEASE and put RENT first as default
+  const rawTransactions =
     activeSchema?.options?.transactionType?.length
       ? activeSchema.options.transactionType
       : [...DEFAULT_TRANSACTION_TYPE_OPTIONS];
+  const transactionOptions = rawTransactions
+    .map((tx) => tx.trim().toUpperCase())
+    .filter((tx) => tx !== "LEASE")
+    .sort((a, b) => (a === "RENT" ? -1 : b === "RENT" ? 1 : 0));
 
   const availableListingTypes =
     activeSchema?.options?.listingType?.length
@@ -101,7 +106,8 @@ export function BasicStep({
 
   const filteredListingTypes = filterListingTypesByDomain(
     availableListingTypes,
-    form.propertyType
+    form.propertyType,
+    form.transactionType
   );
 
   const showInitialSkeleton = isSchemaLoading && !activeSchema;
@@ -166,7 +172,7 @@ export function BasicStep({
                 const normalized = txCode.trim().toUpperCase();
                 const label = getTransactionTypeLabel(normalized);
                 const Icon = getTransactionIcon(normalized);
-                const isSelected = form.transactionType.toUpperCase() === normalized;
+                const isSelected = (form.transactionType || "SALE").toUpperCase() === normalized;
                 return (
                   <button
                     key={normalized}
@@ -273,7 +279,8 @@ export function BasicStep({
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
               {filteredListingTypes.map((enumCode) => {
                 const ui = getListingTypeUi(enumCode);
-                const isSelected = form.listingType.toUpperCase() === enumCode.toUpperCase();
+                const isSelected =
+                  (form.listingType || "APARTMENT").toUpperCase() === enumCode.toUpperCase();
                 return (
                   <button
                     key={enumCode}

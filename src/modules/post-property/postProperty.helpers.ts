@@ -1,7 +1,23 @@
-import toast from "react-hot-toast";
-import { resolvePropertyImageUrl } from "@/modules/property/property.helpers";
+import { validateWithToast } from "@/helpers/validation";
+import {
+  postPropertyStep1Schema,
+  postPropertyStep2Schema,
+  postPropertyStep3Schema,
+  postPropertyStep4Schema,
+  postPropertyStep5Schema,
+  postPropertyStep6Schema,
+} from "./postProperty.schema";
+import {
+  normalizeListingRecord,
+  resolvePropertyImageUrl,
+} from "@/modules/property/property.helpers";
 import { PropertyType } from "@/types";
-import type { CreatePropertyInput, PortalPropertyRecord, PropertyDraft } from "@/types";
+import type {
+  CreatePropertyInput,
+  CreatePropertyVariantInput,
+  PortalPropertyRecord,
+  PropertyDraft,
+} from "@/types";
 
 const SUBTYPE_TO_PROPERTY_TYPE: Record<string, PropertyType> = {
   Apartment: PropertyType.APARTMENT,
@@ -18,6 +34,8 @@ const SUBTYPE_TO_PROPERTY_TYPE: Record<string, PropertyType> = {
   Warehouse: PropertyType.WAREHOUSE,
   Plot: PropertyType.PLOT,
   "Agricultural Land": PropertyType.AGRICULTURAL_LAND,
+  "PG Room": PropertyType.PG_ROOM,
+  "Co-Living": PropertyType.CO_LIVING,
 };
 import {
   AMENITY_ICONS,
@@ -30,6 +48,7 @@ import {
   LISTING_TYPE_UI,
   LOCATION_ADVANTAGES_LIST,
   OTHER_ADVANTAGES_LIST,
+  PG_ONLY_LISTING_TYPES,
   PLOT_SUBTYPES,
   RESIDENTIAL_SUBTYPES,
   TRANSACTION_TYPE_LABELS,
@@ -79,18 +98,26 @@ export function categoryToTransactionType(category: PropertyCategory): string {
 
 export function filterListingTypesByDomain(
   availableTypes: readonly string[] | undefined,
-  domain: PropertyDomainType
+  domain: PropertyDomainType,
+  transactionType: string = "RENT"
 ): string[] {
-  const pool =
-    availableTypes && availableTypes.length > 0
-      ? availableTypes
-      : [...DEFAULT_LISTING_TYPE_OPTIONS];
-  if (domain === "All") {
-    return [...pool];
-  }
-  const allowed = DOMAIN_LISTING_TYPE_GROUPS[domain];
-  const filtered = pool.filter((item) => allowed.includes(item));
-  return filtered.length > 0 ? filtered : [...allowed];
+  const txUpper = transactionType.trim().toUpperCase();
+  const normalizedApiTypes =
+    availableTypes?.map((item) => item.trim().toUpperCase()).filter(Boolean) ?? [];
+  // Union default 31efa8a catalog with API options so newly added types (PG_ROOM, CO_LIVING, etc.)
+  // remain selectable even if staging still returns the older 9-type list.
+  const pool = Array.from(
+    new Set([...DEFAULT_LISTING_TYPE_OPTIONS, ...normalizedApiTypes])
+  );
+  const resolvedDomain = domain === "All" ? "Residential" : domain;
+  const allowed = DOMAIN_LISTING_TYPE_GROUPS[resolvedDomain];
+  const filteredByDomain = pool.filter((item) => allowed.includes(item));
+  const baseList = filteredByDomain.length > 0 ? filteredByDomain : [...allowed];
+
+  // PG / Co-Living should only appear under Rent, and disappear when switched to Sell.
+  return txUpper === "RENT"
+    ? baseList
+    : baseList.filter((item) => !PG_ONLY_LISTING_TYPES.has(item));
 }
 
 export function subtypeLabelToListingType(label: string): string {
@@ -124,6 +151,7 @@ export function createInitialFormState(): PostPropertyFormState {
     marketOutlook: { ...INITIAL_POST_PROPERTY_STATE.marketOutlook },
     propertyHighlights: [...INITIAL_POST_PROPERTY_STATE.propertyHighlights],
     seoKeywords: [...INITIAL_POST_PROPERTY_STATE.seoKeywords],
+    extraDetails: { ...INITIAL_POST_PROPERTY_STATE.extraDetails },
   };
 }
 
@@ -210,78 +238,32 @@ export function validateStep(
   isEditMode: boolean
 ): boolean {
   if (step === 1) {
-    if (!form.societyName.trim()) {
-      toast.error("Please enter the Project or Society name.");
-      return false;
-    }
-    if (!form.selectedSubtype) {
-      toast.error("Please select a Property Type.");
-      return false;
-    }
-    return true;
+    return validateWithToast(postPropertyStep1Schema, form) !== null;
   }
 
   if (step === 2) {
-    if (!form.selectedCity.trim()) {
-      toast.error("Please select or enter a City.");
-      return false;
-    }
-    if (!form.selectedState.trim()) {
-      toast.error("Please enter the State.");
-      return false;
-    }
-    if (!form.selectedLocality.trim()) {
-      toast.error("Please enter the Locality.");
-      return false;
-    }
-    if (form.pinCode.replace(/\D/g, "").length !== 6) {
-      toast.error("Please enter a valid 6-digit Pincode.");
-      return false;
-    }
-    return true;
+    return validateWithToast(postPropertyStep2Schema, form) !== null;
   }
 
   if (step === 3) {
-    if (parseNumericValue(form.builtUpArea) <= 0) {
-      toast.error("Please enter a valid Built-up Area (sq.ft).");
-      return false;
-    }
-    if (form.aboutDescription.trim().length < 15) {
-      toast.error("Please write at least 15 characters describing the property.");
-      return false;
-    }
-    return true;
+    return validateWithToast(postPropertyStep3Schema, form) !== null;
   }
 
   if (step === 4) {
-    const activePrice = form.propertyCategory === "Sell" ? form.totalPrice : form.monthlyRent;
-    const numericPrice = parseNumericValue(activePrice);
-    if (numericPrice <= 0) {
-      toast.error(
-        form.propertyCategory === "Sell"
-          ? "Please enter the Total / Expected Price."
-          : "Please enter the Monthly Rent."
-      );
-      return false;
-    }
-    if (numericPrice > 99999999999) {
-      toast.error("Please enter a valid price under ₹ 9,999 Cr (max 11 digits).");
-      return false;
-    }
-    return true;
+    return validateWithToast(postPropertyStep4Schema, form) !== null;
   }
 
   if (step === 5) {
-    if (form.selectedAmenityIds.length === 0) {
-      toast.error("Please select at least 1 amenity.");
-      return false;
-    }
-    return true;
+    return validateWithToast(postPropertyStep5Schema, form) !== null;
   }
 
-  if (step === 6 && !isEditMode && uploadedPhotos.length === 0) {
-    toast.error("Please upload at least 1 property photo.");
-    return false;
+  if (step === 6) {
+    return (
+      validateWithToast(postPropertyStep6Schema, {
+        isEditMode,
+        uploadedPhotosCount: uploadedPhotos.length,
+      }) !== null
+    );
   }
 
   if (step === 7) {
@@ -377,19 +359,194 @@ export function buildCreatePropertyPayload(form: PostPropertyFormState): CreateP
   }, []);
   const addressLine = addressParts.join(", ").slice(0, 250).trim();
 
-  const resolvedTxType =
+  const resolvedTxType = (
     form.transactionType === "RENT" || form.transactionType === "LEASE" || form.transactionType === "SALE"
       ? form.transactionType
-      : categoryToTransactionType(form.propertyCategory);
-  const resolvedListingType =
-    form.listingType || SUBTYPE_TO_PROPERTY_TYPE[form.selectedSubtype] || PropertyType.APARTMENT;
+      : categoryToTransactionType(form.propertyCategory)
+  ) as "SALE" | "RENT" | "LEASE";
+const PURE_LAND_TYPES = new Set(["PLOT", "AGRICULTURAL_LAND"]);
+const PG_COLIVING_TYPES = new Set(["PG_ROOM", "CO_LIVING", "PG", "PG_CO_LIVING"]);
+
+const EXTRA_DETAIL_NUMBER_KEYS = new Set([
+  "propertyOnFloor",
+  "parkingCount",
+  "constructionYear",
+  "totalBeds",
+  "availableBeds",
+  "washrooms",
+  "noticePeriodDays",
+  "minimumStayMonths",
+  "terraceArea",
+  "plotLength",
+  "plotWidth",
+  "roadWidth",
+  "builtUpArea",
+  "frontage",
+  "powerLoad",
+]);
+
+const EXTRA_DETAIL_INT_KEYS = new Set([
+  "propertyOnFloor",
+  "parkingCount",
+  "constructionYear",
+  "totalBeds",
+  "availableBeds",
+  "washrooms",
+  "noticePeriodDays",
+  "minimumStayMonths",
+]);
+
+function buildSanitizedExtraDetails(
+  extra?: Record<string, string | number | boolean>
+): Record<string, string | number | boolean> {
+  if (!extra) return {};
+  const result: Record<string, string | number | boolean> = {};
+  Object.entries(extra).forEach(([key, rawVal]) => {
+    if (rawVal === undefined || rawVal === null) return;
+    if (typeof rawVal === "boolean") {
+      result[key] = rawVal;
+      return;
+    }
+    const strVal = String(rawVal).trim();
+    if (!strVal) return;
+    if (EXTRA_DETAIL_NUMBER_KEYS.has(key)) {
+      const parsed = EXTRA_DETAIL_INT_KEYS.has(key) ? parseInt(strVal, 10) : Number(strVal);
+      if (!Number.isNaN(parsed) && Number.isFinite(parsed) && parsed >= 0) {
+        result[key] = parsed;
+      }
+      return;
+    }
+    result[key] = strVal;
+  });
+  return result;
+}
+
+  const resolvedListingType = (
+    form.listingType ||
+    SUBTYPE_TO_PROPERTY_TYPE[form.selectedSubtype] ||
+    PropertyType.APARTMENT
+  ).toUpperCase();
+  const isPureLand = PURE_LAND_TYPES.has(resolvedListingType) || (resolvedListingType !== "FARM_HOUSE" && isPlot);
+  const isFarmHouse = resolvedListingType === "FARM_HOUSE";
+  const isPgOrCoLiving = PG_COLIVING_TYPES.has(resolvedListingType);
+  const isCommercial =
+    resolvedListingType.startsWith("COMMERCIAL_") ||
+    resolvedListingType === "SHOWROOM" ||
+    resolvedListingType === "WAREHOUSE";
+  const cleanSecurity = parseNumericValue(form.securityDeposit);
+  const isNegotiable = form.negotiable.toLowerCase().includes("yes");
+  const furnishingStatus =
+    form.furnishType === "Fully Furnished"
+      ? "FURNISHED"
+      : form.furnishType === "Semi-Furnished"
+        ? "SEMI_FURNISHED"
+        : "UNFURNISHED";
+  const availabilityStatus = form.constructionStatus.toLowerCase().includes("ready")
+    ? "READY_TO_MOVE"
+    : form.constructionStatus.toLowerCase().includes("new")
+      ? "NEW_LAUNCH"
+      : "UNDER_CONSTRUCTION";
+  const normalizedFacing = form.facing
+    ? form.facing.trim().toUpperCase().replace(/[\s-]+/g, "_")
+    : undefined;
+  const sanitizedExtras = buildSanitizedExtraDetails(form.extraDetails);
+
+  const configuration: CreatePropertyVariantInput = {
+    variantName: `${titlePrefix}${form.selectedSubtype}`.trim().slice(0, 100),
+    transactionTypes: [resolvedTxType],
+    ...sanitizedExtras,
+    ...(isPureLand
+      ? {
+          plotArea: cleanArea,
+          plotAreaUnit: form.areaUnit || "sqft",
+          availabilityStatus,
+          ...(normalizedFacing ? { facing: normalizedFacing } : {}),
+        }
+      : isFarmHouse
+        ? {
+            plotArea: cleanArea,
+            plotAreaUnit: form.areaUnit || "sqft",
+            builtUpArea: cleanArea,
+            builtUpAreaUnit: form.areaUnit || "sqft",
+            bedrooms,
+            bathrooms,
+            ...(typeof totalFloors === "number" ? { totalFloors } : {}),
+            availabilityStatus,
+            furnishingStatus,
+            ...(furnishingItems.length > 0 ? { furnishingItems } : {}),
+            ...(normalizedFacing ? { facing: normalizedFacing } : {}),
+          }
+      : isPgOrCoLiving
+        ? {
+            bedrooms,
+            bathrooms,
+            ...(typeof floorNumber === "number" ? { floorNumber } : {}),
+            furnishingStatus,
+            ...(furnishingItems.length > 0 ? { furnishingItems } : {}),
+          }
+      : isCommercial
+        ? {
+            builtUpArea: cleanArea,
+            builtUpAreaUnit: form.areaUnit || "sqft",
+            ...(typeof floorNumber === "number" ? { floorNumber } : {}),
+            ...(typeof totalFloors === "number" ? { totalFloors } : {}),
+            furnishingStatus,
+            ...(furnishingItems.length > 0 ? { furnishingItems } : {}),
+          }
+        : {
+            bedrooms,
+            bathrooms,
+            balconies,
+            totalArea: cleanArea,
+            totalAreaUnit: form.areaUnit || "sqft",
+            ...(typeof floorNumber === "number" ? { floorNumber } : {}),
+            ...(typeof totalFloors === "number" ? { totalFloors } : {}),
+            availabilityStatus,
+            furnishingStatus,
+            ...(furnishingItems.length > 0 ? { furnishingItems } : {}),
+            ...(resolvedListingType === "BUILDER_FLOOR" && normalizedFacing
+              ? { facing: normalizedFacing }
+              : {}),
+            ...(form.societyName.trim() ? { societyName: form.societyName.trim().slice(0, 200) } : {}),
+            ...(form.towerBlock.trim() ? { towerName: form.towerBlock.trim().slice(0, 200) } : {}),
+          }),
+    ...(resolvedTxType === "RENT"
+      ? {
+          rentDetails: {
+            monthlyRent: cleanPrice,
+            ...(cleanSecurity > 0 ? { securityDeposit: cleanSecurity } : {}),
+            ...(cleanMaintenance > 0 ? { maintenanceCharges: cleanMaintenance } : {}),
+            ...(cleanBooking > 0 ? { bookingAmount: cleanBooking } : {}),
+            isNegotiable,
+          },
+        }
+      : resolvedTxType === "LEASE"
+        ? {
+            leaseDetails: {
+              leaseAmount: cleanPrice,
+              ...(cleanSecurity > 0 ? { securityDeposit: cleanSecurity } : {}),
+              ...(cleanMaintenance > 0 ? { maintenanceCharges: cleanMaintenance } : {}),
+              isNegotiable,
+            },
+          }
+        : {
+            saleDetails: {
+              price: cleanPrice,
+              ...(cleanMrpPrice > 0 ? { mrpPrice: cleanMrpPrice } : {}),
+              ...(cleanRate > 0 ? { pricePerSqft: cleanRate } : {}),
+              ...(discountPercent > 0 ? { discountPercent } : {}),
+              ...(cleanMaintenance > 0 ? { maintenanceCharges: cleanMaintenance } : {}),
+              ...(cleanBooking > 0 ? { bookingAmount: cleanBooking } : {}),
+              ...(cleanOther > 0 ? { otherCharges: cleanOther } : {}),
+              isNegotiable,
+            },
+          }),
+  };
 
   return {
     title,
     description,
-    transactionType: resolvedTxType as CreatePropertyInput["transactionType"],
-    propertyType: resolvedListingType,
-    propertyStatus: "AVAILABLE",
+    listingType: resolvedListingType,
     city: form.selectedCity.trim(),
     state: form.selectedState.trim(),
     country: "India",
@@ -412,46 +569,13 @@ export function buildCreatePropertyPayload(form: PostPropertyFormState): CreateP
       ? { otherAdvantages: form.propertyHighlights }
       : {}),
     ...(locationAdvantageSummary ? { locationAdvantage: locationAdvantageSummary } : {}),
+    marketOutlook: JSON.stringify(form.marketOutlook),
     metaTitle: title.slice(0, 160),
     metaDescription: description.slice(0, 160),
     ...(form.seoKeywords.length > 0
       ? { metaKeywords: form.seoKeywords.join(", ") }
       : {}),
-    variants: [
-      {
-        variantName: `${titlePrefix}${form.selectedSubtype}`.trim().slice(0, 100),
-        bedrooms,
-        bathrooms,
-        balconies,
-        price: cleanPrice,
-        priceUnit: isRent ? "PER_MONTH" : "TOTAL",
-        totalPrice: cleanPrice,
-        ...(!isRent && cleanMrpPrice > 0 ? { mrpPrice: cleanMrpPrice } : {}),
-        ...(!isRent && discountPercent > 0 ? { discountPercent } : {}),
-        ...(cleanMaintenance > 0 ? { maintenanceCharges: cleanMaintenance } : {}),
-        ...(cleanBooking > 0 ? { bookingAmount: cleanBooking } : {}),
-        ...(cleanOther > 0 ? { otherCharges: cleanOther } : {}),
-        pricePerSqft: cleanRate,
-        totalArea: cleanArea,
-        totalAreaUnit: form.areaUnit || "sqft",
-        ...(typeof floorNumber === "number" ? { floorNumber } : {}),
-        ...(typeof totalFloors === "number" ? { totalFloors } : {}),
-        furnishingStatus:
-          form.furnishType === "Fully Furnished"
-            ? "FURNISHED"
-            : form.furnishType === "Semi-Furnished"
-              ? "SEMI_FURNISHED"
-              : "UNFURNISHED",
-        ...(furnishingItems.length > 0 ? { furnishingItems } : {}),
-        availabilityStatus: form.constructionStatus.toLowerCase().includes("ready")
-          ? "READY_TO_MOVE"
-          : "UNDER_CONSTRUCTION",
-        marketOutlook: JSON.stringify(form.marketOutlook),
-        ...(form.seoKeywords.length > 0
-          ? { seoKeywords: form.seoKeywords.join(", ").slice(0, 500) }
-          : {}),
-      },
-    ],
+    configurations: [configuration],
   };
 }
 
@@ -462,14 +586,23 @@ export function mapDraftToFormState(draft: PropertyDraft): PostPropertyFormState
     sellerRole: draft.sellerRole ?? base.sellerRole,
     agencyName: draft.agencyName ?? base.agencyName,
     reraNumber: draft.reraNumber ?? base.reraNumber,
-    propertyType: draft.propertyType ?? base.propertyType,
-    propertyCategory: draft.propertyCategory ?? base.propertyCategory,
+    propertyType:
+      draft.propertyType && draft.propertyType !== "All"
+        ? draft.propertyType
+        : base.propertyType,
+    propertyCategory:
+      draft.propertyCategory && draft.propertyCategory !== "Lease"
+        ? draft.propertyCategory
+        : base.propertyCategory,
     listingType:
       draft.listingType ??
       (draft.selectedSubtype ? subtypeLabelToListingType(draft.selectedSubtype) : base.listingType),
     transactionType:
-      draft.transactionType ??
-      categoryToTransactionType(draft.propertyCategory ?? base.propertyCategory),
+      draft.transactionType && draft.transactionType.toUpperCase() !== "LEASE"
+        ? draft.transactionType
+        : draft.propertyCategory && draft.propertyCategory !== "Lease"
+          ? categoryToTransactionType(draft.propertyCategory)
+          : base.transactionType,
     societyName: draft.societyName ?? base.societyName,
     selectedSubtype: draft.selectedSubtype ?? base.selectedSubtype,
     locationSearch: draft.locationSearch ?? base.locationSearch,
@@ -499,6 +632,7 @@ export function mapDraftToFormState(draft: PropertyDraft): PostPropertyFormState
     securityDeposit: draft.securityDeposit ?? base.securityDeposit,
     preferredTenant: draft.preferredTenant ?? base.preferredTenant,
     availableFrom: draft.availableFrom ?? base.availableFrom,
+    extraDetails: draft.extraDetails ? { ...draft.extraDetails } : base.extraDetails,
     maintenanceCharges: draft.maintenanceCharges ?? base.maintenanceCharges,
     maintenancePeriod: draft.maintenancePeriod ?? base.maintenancePeriod,
     bookingAmount: draft.bookingAmount ?? base.bookingAmount,
@@ -536,6 +670,7 @@ export function mapFormStateToDraft(
     securityDeposit: form.securityDeposit,
     preferredTenant: form.preferredTenant,
     availableFrom: form.availableFrom,
+    extraDetails: form.extraDetails,
     societyName: form.societyName,
     selectedSubtype: form.selectedSubtype,
     locationSearch: form.locationSearch,
@@ -604,11 +739,12 @@ function inferSubtypeAndDomain(rawPropertyType?: string): {
 }
 
 export function mapApiPropertyToFormState(
-  prop: PortalPropertyRecord,
+  rawProp: PortalPropertyRecord,
   current: PostPropertyFormState
 ): PostPropertyFormState {
+  const prop = normalizeListingRecord(rawProp);
   const primaryVariant = prop.variants?.[0] || prop.variant;
-  const inferred = inferSubtypeAndDomain(prop.propertyType);
+  const inferred = inferSubtypeAndDomain(prop.listingType ?? prop.propertyType);
   const formattedPrice = primaryVariant?.price
     ? Number(primaryVariant.price).toLocaleString("en-IN")
     : current.totalPrice;
@@ -718,7 +854,9 @@ export function mapApiPropertyToFormState(
     areaUnit:
       primaryVariant?.totalAreaUnit === "sqyd" ||
       primaryVariant?.totalAreaUnit === "sqmt" ||
-      primaryVariant?.totalAreaUnit === "sqft"
+      primaryVariant?.totalAreaUnit === "sqft" ||
+      primaryVariant?.totalAreaUnit === "hectare" ||
+      primaryVariant?.totalAreaUnit === "acre"
         ? primaryVariant.totalAreaUnit
         : current.areaUnit,
     inclusions: (() => {

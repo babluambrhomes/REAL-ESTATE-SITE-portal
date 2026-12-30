@@ -41,7 +41,8 @@ import {
   isUnoptimizedPropertyImage,
   resolvePropertyImageUrl,
 } from "@/modules/property/property.helpers";
-import { getApiErrorMessage, getApiErrorStatus } from "@/helpers";
+import { getApiErrorMessage, getApiErrorStatus, validateWithToast } from "@/helpers";
+import { blogCoverImageSchema, sellerBlogPostSchema } from "./content.schema";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 import { BlogStatus } from "@/types";
@@ -159,11 +160,7 @@ export function SellerBlogPostsManager({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
-    if (file.type && !allowed.includes(file.type.toLowerCase())) {
-      toast.error("Only JPG, PNG, or WEBP cover images are allowed.");
-      return;
-    }
+    if (!validateWithToast(blogCoverImageSchema, file)) return;
     setCoverFile(file);
     setCoverPreviewUrl(URL.createObjectURL(file));
   };
@@ -190,24 +187,27 @@ export function SellerBlogPostsManager({
       toast.error("You do not have permission to manage blog posts.");
       return;
     }
-    const trimmedTitle = title.trim();
-    const trimmedContent = content.trim();
-    if (!trimmedTitle || !trimmedContent) {
-      toast.error("Blog Title and Blog Content are required.");
-      return;
-    }
+    const valid = validateWithToast(sellerBlogPostSchema, {
+      title,
+      content,
+      tags: tagsList.length > 0 ? tagsList : undefined,
+      metaTitle: metaTitle.trim() || undefined,
+      metaDescription: metaDescription.trim() || undefined,
+      metaKeywords: category,
+    });
+    if (!valid) return;
 
     const derivedExcerpt =
-      metaDescription.trim().slice(0, 140) || trimmedContent.slice(0, 140);
+      valid.metaDescription?.slice(0, 140) || valid.content.slice(0, 140);
 
     const payload = {
-      title: trimmedTitle,
-      content: trimmedContent,
+      title: valid.title,
+      content: valid.content,
       ...(derivedExcerpt ? { excerpt: derivedExcerpt } : {}),
-      ...(tagsList.length > 0 ? { tags: tagsList } : {}),
-      ...(metaTitle.trim() ? { metaTitle: metaTitle.trim() } : {}),
-      ...(metaDescription.trim() ? { metaDescription: metaDescription.trim() } : {}),
-      metaKeywords: category,
+      ...(valid.tags && valid.tags.length > 0 ? { tags: valid.tags } : {}),
+      ...(valid.metaTitle ? { metaTitle: valid.metaTitle } : {}),
+      ...(valid.metaDescription ? { metaDescription: valid.metaDescription } : {}),
+      metaKeywords: valid.metaKeywords,
     };
 
     setSaving(true);

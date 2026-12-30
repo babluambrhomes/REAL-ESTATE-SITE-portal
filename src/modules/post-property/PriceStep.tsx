@@ -9,6 +9,7 @@ import {
 } from "./postProperty.constants";
 import {
   calculateDiscountPercent,
+  categoryToTransactionType,
   formatInrDigitsInput,
 } from "./postProperty.helpers";
 
@@ -18,7 +19,9 @@ interface PriceStepProps {
 }
 
 export function PriceStep({ form, onChange }: PriceStepProps) {
-  const isSell = form.propertyCategory === "Sell";
+  const txType = (form.transactionType || categoryToTransactionType(form.propertyCategory)).toUpperCase();
+  const isSell = txType === "SALE";
+  const isLease = txType === "LEASE";
   const discountPercent = calculateDiscountPercent(form.salesPrice, form.totalPrice);
   const localityText = [form.selectedLocality, form.selectedCity]
     .map((item) => item.trim())
@@ -38,7 +41,7 @@ export function PriceStep({ form, onChange }: PriceStepProps) {
         {/* Left: Primary Pricing */}
         <div className="rounded-2xl border border-slate-200 p-5 space-y-4">
           <h4 className="text-[13px] font-bold text-[#0B132B]">
-            {isSell ? "Sales Pricing" : "Rental Pricing"}
+            {isSell ? "Sales Pricing" : isLease ? "Lease Pricing" : "Rental Pricing"}
           </h4>
 
           {isSell ? (
@@ -118,7 +121,7 @@ export function PriceStep({ form, onChange }: PriceStepProps) {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Monthly Rent <span className="text-rose-500">*</span>
+                    {isLease ? "Lease Amount" : "Monthly Rent"} <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative flex items-center">
                     <span className="absolute left-3 text-xs text-slate-400">₹</span>

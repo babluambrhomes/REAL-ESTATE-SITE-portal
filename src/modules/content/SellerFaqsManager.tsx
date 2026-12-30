@@ -14,7 +14,11 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { sellerApi, type SellerFaq } from "@/modules/seller/seller.api";
-import { getApiErrorMessage as getFaqApiError } from "@/helpers";
+import {
+  getApiErrorMessage as getFaqApiError,
+  validateWithToast,
+} from "@/helpers";
+import { sellerFaqSchema } from "./content.schema";
 import { usePermissions } from "@/helpers/usePermissions";
 import { useAppSelector } from "@/store/hooks";
 import {
@@ -97,29 +101,24 @@ export function SellerFaqsManager({
       toast.error("You do not have permission to update FAQs.");
       return;
     }
-    const trimmedQ = question.trim();
-    const trimmedA = answer.trim();
-    if (!trimmedQ || !trimmedA) {
-      toast.error("Both question and answer are required.");
-      return;
-    }
+    const valid = validateWithToast(sellerFaqSchema, {
+      question,
+      answer,
+      displayOrder: editingFaq ? editingFaq.displayOrder ?? 1 : faqs.length + 1,
+      isActive,
+    });
+    if (!valid) return;
 
     setSaving(true);
     try {
       if (editingFaq) {
-        await sellerApi.updateMyFaq(editingFaq.id, {
-          question: trimmedQ,
-          answer: trimmedA,
-          displayOrder: editingFaq.displayOrder ?? 1,
-          isActive,
-        });
+        await sellerApi.updateMyFaq(editingFaq.id, valid);
         toast.success("FAQ updated successfully!");
       } else {
         await sellerApi.createMyFaq({
-          question: trimmedQ,
-          answer: trimmedA,
-          displayOrder: faqs.length + 1,
-          isActive,
+          ...valid,
+          displayOrder: valid.displayOrder ?? faqs.length + 1,
+          isActive: valid.isActive ?? isActive,
         });
         toast.success("FAQ added to your public profile!");
       }

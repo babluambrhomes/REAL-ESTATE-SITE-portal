@@ -13,7 +13,8 @@ export interface PlatformDashboardSummary {
   metrics: {
     organizations: { total: number; active: number };
     sellers: { individual: number };
-    properties: { total: number; published: number };
+    listings?: { total: number; published: number };
+    properties?: { total: number; published: number };
     users: { total: number };
     team: { activeMembers: number; pendingInvitations: number };
   };
@@ -60,10 +61,12 @@ export interface PlatformUserRecord {
 
 export interface PlatformAdminProperty {
   id: string;
+  listingCode?: string;
   propertyCode?: string;
   title: string;
   slug?: string;
   transactionType?: string;
+  listingType?: string;
   propertyType?: string;
   propertyStatus?: string;
   listingStatus?: string;
@@ -72,6 +75,7 @@ export interface PlatformAdminProperty {
   state?: string | null;
   addressLine?: string | null;
   featuredImage?: string | null;
+  minPrice?: number | string | null;
   viewsCount?: number;
   likesCount?: number;
   createdAt?: string;
@@ -84,6 +88,17 @@ export interface PlatformAdminProperty {
     id?: string;
     name?: string;
   } | null;
+  configurations?: Array<{
+    id?: string;
+    variantName?: string;
+    transactionTypes?: string[];
+    apartmentDetails?: { bedrooms?: number };
+    villaDetails?: { bedrooms?: number };
+    houseDetails?: { bedrooms?: number };
+    saleDetails?: { price?: string | number };
+    rentDetails?: { monthlyRent?: string | number };
+    leaseDetails?: { leaseAmount?: string | number };
+  }>;
   variants?: Array<{
     id?: string;
     variantName?: string;
@@ -161,11 +176,11 @@ export const PLATFORM_PERMISSION_KEYS = [
   { key: "seller:verify", label: "Verify Sellers", group: "Sellers" },
   { key: "organization:read", label: "View Organizations", group: "Organisations" },
   { key: "organization:verify", label: "Verify Organizations", group: "Organisations" },
-  { key: "property:read", label: "View All Properties", group: "Properties" },
-  { key: "property:verify", label: "Verify Properties", group: "Properties" },
-  { key: "property:reject", label: "Reject Properties", group: "Properties" },
-  { key: "property:publish", label: "Publish Properties", group: "Properties" },
-  { key: "property:unpublish", label: "Unpublish Properties", group: "Properties" },
+  { key: "listing:read", label: "View All Listings", group: "Listings" },
+  { key: "listing:verify", label: "Verify Listings", group: "Listings" },
+  { key: "listing:reject", label: "Reject Listings", group: "Listings" },
+  { key: "listing:publish", label: "Publish Listings", group: "Listings" },
+  { key: "listing:unpublish", label: "Unpublish Listings", group: "Listings" },
   { key: "blogPost:read", label: "View Platform Blogs", group: "Content" },
   { key: "blogPost:manage", label: "Manage Platform Blogs", group: "Content" },
   { key: "supportTicket:read", label: "View Support Tickets", group: "Support" },
@@ -222,7 +237,7 @@ export const operationsApi = {
   }) =>
     apiClient
       .get<OperationsApiResponse<PlatformAdminProperty[] | { data?: PlatformAdminProperty[] }>>(
-        "/properties/admin",
+        "/listings/admin",
         { params }
       )
       .then((res) => res.data),
@@ -230,7 +245,7 @@ export const operationsApi = {
   verifyProperty: (propertyId: string, verificationStatus: "VERIFIED" | "REJECTED" | "PENDING") =>
     apiClient
       .patch<OperationsApiResponse<PlatformAdminProperty>>(
-        `/properties/${encodeURIComponent(propertyId)}/verify`,
+        `/listings/${encodeURIComponent(propertyId)}/verify`,
         { verificationStatus }
       )
       .then((res) => res.data),
@@ -241,7 +256,7 @@ export const operationsApi = {
   ) =>
     apiClient
       .patch<OperationsApiResponse<PlatformAdminProperty>>(
-        `/properties/${encodeURIComponent(propertyId)}/listing-status`,
+        `/listings/${encodeURIComponent(propertyId)}/listing-status`,
         { listingStatus }
       )
       .then((res) => res.data),

@@ -149,14 +149,15 @@ export default function OperationsDashboardPage() {
   const totalUsers = summary?.metrics.users.total ?? users.length;
   const totalBuilders = summary?.metrics.organizations.total ?? 0;
   const totalAgents = summary?.metrics.sellers.individual ?? 0;
-  const totalProperties = summary?.metrics.properties.total ?? properties.length;
+  const listingStats = summary?.metrics.listings ?? summary?.metrics.properties;
+  const totalProperties = listingStats?.total ?? properties.length;
   const pendingApprovals =
     (summary?.verification.pendingIndividuals ?? 0) +
     (summary?.verification.pendingOrganizations ?? 0);
 
   const listingStatusCounts = useMemo(() => {
     const published =
-      summary?.metrics.properties.published ??
+      listingStats?.published ??
       properties.filter((p) => p.listingStatus === "PUBLISHED").length;
     const pending = properties.filter((p) => p.verificationStatus === "PENDING").length;
     const drafts = properties.filter((p) => p.listingStatus === "DRAFT").length;
@@ -198,7 +199,7 @@ export default function OperationsDashboardPage() {
         icon: XCircle,
       },
     ];
-  }, [properties, summary, totalProperties]);
+  }, [listingStats?.published, properties, totalProperties]);
 
   const listingTypeData = useMemo(() => {
     if (properties.length === 0) {
@@ -214,7 +215,7 @@ export default function OperationsDashboardPage() {
     let plot = 0;
     let other = 0;
     for (const p of properties) {
-      const t = (p.propertyType || "").toUpperCase();
+      const t = (p.listingType || p.propertyType || "").toUpperCase();
       if (t.includes("COMMERCIAL") || t.includes("SHOWROOM") || t.includes("WAREHOUSE")) {
         com += 1;
       } else if (t.includes("PLOT") || t.includes("LAND") || t.includes("FARM")) {
@@ -743,7 +744,7 @@ export default function OperationsDashboardPage() {
             <div className="space-y-2 text-[11.5px]">
               {[
                 { label: "Total Users Registered", value: totalUsers.toLocaleString("en-IN"), badge: "text-emerald-600", icon: Users },
-                { label: "Published Properties", value: (summary?.metrics.properties.published ?? 0).toLocaleString("en-IN"), badge: "text-emerald-600", icon: Calendar },
+                { label: "Published Properties", value: (listingStats?.published ?? 0).toLocaleString("en-IN"), badge: "text-emerald-600", icon: Calendar },
                 { label: "Active Plans", value: String(plans.filter((p) => p.isActive !== false).length), badge: "text-emerald-600", icon: Layers },
                 { label: "Open Tickets", value: String(tickets.length), badge: "text-amber-600", icon: Ticket },
               ].map((stat) => {

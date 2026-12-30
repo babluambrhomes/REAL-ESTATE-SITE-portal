@@ -42,7 +42,9 @@ export default function PropertyDraftsPage() {
   const { deleteProperty } = usePropertyMutations();
 
   const dbDrafts = useMemo<PortalPropertyRecord[]>(() => {
-    return myProperties.filter((p) => p.propertyStatus?.toUpperCase() === "DRAFT");
+    return myProperties.filter(
+      (p) => (p.listingStatus || p.propertyStatus)?.toUpperCase() === "DRAFT"
+    );
   }, [myProperties]);
 
   const localDrafts = useMemo<PropertyDraft[]>(() => {
