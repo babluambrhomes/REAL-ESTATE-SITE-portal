@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, Clock, FileText, PlusCircle, Trash2 } from "lucide-react";
+import { ArrowRight, Clock, Eye, FileText, PlusCircle, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 import { Can } from "@/guards/Can";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { usePermissions } from "@/helpers/usePermissions";
@@ -54,23 +55,34 @@ export default function PropertyDraftsPage() {
 
   const totalDraftCount = dbDrafts.length + localDrafts.length;
   const addNewHref = getScopedPortalPath(pathname, userScope, "/property/add-new");
+  const previewBaseHref = getScopedPortalPath(pathname, userScope, "/property/preview");
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: "db"; id: string; title: string }
+    | { kind: "local"; id: string; title: string }
+    | null
+  >(null);
+  const [isDiscarding, setIsDiscarding] = useState(false);
 
-  const handleDeleteDbDraft = async (propertyId: string) => {
+  const handleConfirmDiscard = async () => {
+    if (!pendingDelete) return;
+    setIsDiscarding(true);
     try {
-      await deleteProperty.mutateAsync(propertyId);
-      toast.success("Database draft discarded successfully");
+      if (pendingDelete.kind === "db") {
+        await deleteProperty.mutateAsync(pendingDelete.id);
+        toast.success("Database draft discarded successfully");
+      } else {
+        deletePropertyDraft(pendingDelete.id);
+        toast.success("Draft discarded successfully");
+      }
+      setPendingDelete(null);
     } catch {
-      toast.error("Could not discard database draft");
-    }
-  };
-
-  const handleDeleteDraft = (draftId?: string) => {
-    if (!draftId) return;
-    try {
-      deletePropertyDraft(draftId);
-      toast.success("Draft discarded successfully");
-    } catch {
-      toast.error("Could not discard draft");
+      toast.error(
+        pendingDelete.kind === "db"
+          ? "Could not discard database draft"
+          : "Could not discard draft"
+      );
+    } finally {
+      setIsDiscarding(false);
     }
   };
 
@@ -156,17 +168,33 @@ export default function PropertyDraftsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                  <Can anyOf={["property.delete", "property.create"]}>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteDbDraft(prop.id)}
-                      className="px-4 py-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`${previewBaseHref}/${encodeURIComponent(prop.slug || prop.id)}`}
+                      className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <Trash2 size={14} />
-                      <span>Discard Draft</span>
-                    </button>
-                  </Can>
+                      <Eye size={14} className="text-slate-500" />
+                      <span>View</span>
+                    </Link>
+
+                    <Can anyOf={["property.delete", "property.create"]}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingDelete({
+                            kind: "db",
+                            id: prop.id,
+                            title: prop.title || prop.propertyType || "Untitled Draft",
+                          })
+                        }
+                        className="px-4 py-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                        <span>Discard Draft</span>
+                      </button>
+                    </Can>
+                  </div>
 
                   <Can action="property.create">
                     <Link
@@ -242,17 +270,36 @@ export default function PropertyDraftsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                  <Can anyOf={["property.delete", "property.create"]}>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteDraft(draft.draftId)}
-                      className="px-4 py-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Trash2 size={14} />
-                      <span>Discard Draft</span>
-                    </button>
-                  </Can>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-100">
+                  <div className="flex items-center gap-2">
+                    {draft.draftId && (
+                      <Link
+                        href={`${previewBaseHref}/${encodeURIComponent(draft.draftId)}`}
+                        className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Eye size={14} className="text-slate-500" />
+                        <span>View</span>
+                      </Link>
+                    )}
+
+                    <Can anyOf={["property.delete", "property.create"]}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!draft.draftId) return;
+                          setPendingDelete({
+                            kind: "local",
+                            id: draft.draftId,
+                            title: `${draft.bhk || "3 BHK"} ${draft.selectedSubtype || "Apartment"}`,
+                          });
+                        }}
+                        className="px-4 py-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                        <span>Discard Draft</span>
+                      </button>
+                    </Can>
+                  </div>
 
                   <Can action="property.create">
                     <Link
@@ -288,6 +335,20 @@ export default function PropertyDraftsPage() {
           </Can>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(pendingDelete)}
+        title="Discard Draft?"
+        description={
+          pendingDelete
+            ? `Are you sure you want to permanently discard "${pendingDelete.title}"?`
+            : ""
+        }
+        confirmLabel="Discard Draft"
+        isDeleting={isDiscarding}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void handleConfirmDiscard()}
+      />
     </div>
   );
 }

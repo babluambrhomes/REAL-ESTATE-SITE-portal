@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { PageLoader } from "@/components/ui/PageLoader";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 import { DynamicFieldGrid, type DynamicFieldConfig } from "@/components/ui/DynamicFieldGrid";
 import { Can } from "@/guards/Can";
 import { getApiErrorMessage, validateWithToast } from "@/helpers";
@@ -350,14 +351,21 @@ function ManageDocumentsContent() {
     }
   };
 
-  const handleDelete = async (row: DocumentRow) => {
-    if (!row.id) return;
+  const [deleteTargetDoc, setDeleteTargetDoc] = useState<DocumentRow | null>(null);
+  const [isDeletingDoc, setIsDeletingDoc] = useState(false);
+
+  const handleConfirmDeleteDoc = async () => {
+    if (!deleteTargetDoc?.id) return;
+    setIsDeletingDoc(true);
     try {
-      const response = await kycDocumentApi.deleteDocument(row.id);
+      const response = await kycDocumentApi.deleteDocument(deleteTargetDoc.id);
       toast.success(response?.message || "Document deleted successfully.");
+      setDeleteTargetDoc(null);
       await refetch();
     } catch (deleteError) {
       toast.error(getApiErrorMessage(deleteError, "Could not delete document."));
+    } finally {
+      setIsDeletingDoc(false);
     }
   };
 
@@ -522,7 +530,7 @@ function ManageDocumentsContent() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleDelete(doc)}
+                          onClick={() => setDeleteTargetDoc(doc)}
                           disabled={!doc.id || !canUploadKyc}
                           title="Delete"
                           className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-rose-500 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
@@ -613,6 +621,19 @@ function ManageDocumentsContent() {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTargetDoc)}
+        title="Delete KYC Document?"
+        description={
+          deleteTargetDoc
+            ? `Are you sure you want to delete "${deleteTargetDoc.title}"? You can re-upload it anytime.`
+            : ""
+        }
+        isDeleting={isDeletingDoc}
+        onCancel={() => setDeleteTargetDoc(null)}
+        onConfirm={() => void handleConfirmDeleteDoc()}
+      />
     </div>
   );
 }

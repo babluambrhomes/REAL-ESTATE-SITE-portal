@@ -749,7 +749,7 @@ export function PropertyPreviewView() {
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs space-y-4">
               <div className="flex items-center gap-2 text-[15px] font-bold text-[#0B132B]">
                 <span className="w-[3px] h-4 bg-[#1865F2] rounded-full inline-block" />
-                <span>Pricing &amp; Charges Breakdown</span>
+                <span>Pricing & Charges Breakdown</span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -789,7 +789,7 @@ export function PropertyPreviewView() {
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs space-y-4">
               <div className="flex items-center gap-2 text-[15px] font-bold text-[#0B132B]">
                 <span className="w-[3px] h-4 bg-[#1865F2] rounded-full inline-block" />
-                <span>Amenities &amp; Society Features</span>
+                <span>Amenities & Society Features</span>
               </div>
 
               {selectedAmenities.length > 0 ? (
@@ -827,7 +827,7 @@ export function PropertyPreviewView() {
               {activeInclusions.length > 0 && (
                 <div className="pt-3 border-t border-slate-100 space-y-2">
                   <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                    Furnishings &amp; Inclusions
+                    Furnishings & Inclusions
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {activeInclusions.map((inc) => (
@@ -849,7 +849,7 @@ export function PropertyPreviewView() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-[15px] font-bold text-[#0B132B]">
                     <span className="w-[3px] h-4 bg-[#1865F2] rounded-full inline-block" />
-                    <span>Floor Plan &amp; Brochure</span>
+                    <span>Floor Plan & Brochure</span>
                   </div>
                   <button
                     type="button"
@@ -892,7 +892,7 @@ export function PropertyPreviewView() {
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs space-y-4">
               <div className="flex items-center gap-2 text-[15px] font-bold text-[#0B132B]">
                 <span className="w-[3px] h-4 bg-[#1865F2] rounded-full inline-block" />
-                <span>Location &amp; Connectivity</span>
+                <span>Location & Connectivity</span>
               </div>
 
               <div className="relative h-64 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
@@ -908,7 +908,7 @@ export function PropertyPreviewView() {
 
               {apiProperty?.locationAdvantage && (
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  <span className="font-bold text-[#0B132B]">Nearby &amp; Advantages: </span>
+                  <span className="font-bold text-[#0B132B]">Nearby & Advantages: </span>
                   {apiProperty.locationAdvantage}
                 </p>
               )}

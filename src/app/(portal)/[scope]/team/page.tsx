@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 import { DynamicFieldGrid, type DynamicFieldConfig } from "@/components/ui/DynamicFieldGrid";
 import { getApiErrorMessage, validateWithToast } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
@@ -257,16 +258,40 @@ function TeamManagementContent() {
     }
   };
 
-  const handleDeleteRole = async (targetRoleId: string) => {
-    if (!organizationId) return;
-    if (!window.confirm("Delete this organization role?")) return;
+  const [pendingTeamDelete, setPendingTeamDelete] = useState<
+    { kind: "role"; id: string } | { kind: "member"; id: string } | null
+  >(null);
+  const [deletingTeamItem, setDeletingTeamItem] = useState(false);
+
+  const handleConfirmTeamDelete = async () => {
+    if (!organizationId || !pendingTeamDelete) return;
+    setDeletingTeamItem(true);
     try {
-      await organizationApi.deleteRole(organizationId, targetRoleId);
-      toast.success("Role deleted.");
+      if (pendingTeamDelete.kind === "role") {
+        await organizationApi.deleteRole(organizationId, pendingTeamDelete.id);
+        toast.success("Role deleted.");
+      } else {
+        await organizationApi.removeMember(organizationId, pendingTeamDelete.id);
+        toast.success("Member removed.");
+      }
+      setPendingTeamDelete(null);
       await handleRefreshAll();
     } catch (error) {
-      toast.error(getApiErrorMessage(error, "Could not delete role."));
+      toast.error(
+        getApiErrorMessage(
+          error,
+          pendingTeamDelete.kind === "role"
+            ? "Could not delete role."
+            : "Could not remove member."
+        )
+      );
+    } finally {
+      setDeletingTeamItem(false);
     }
+  };
+
+  const handleDeleteRole = (targetRoleId: string) => {
+    setPendingTeamDelete({ kind: "role", id: targetRoleId });
   };
 
   const handleUpdateMemberRole = async (memberId: string, nextRoleId: string) => {
@@ -281,16 +306,8 @@ function TeamManagementContent() {
     }
   };
 
-  const handleRemoveMember = async (memberId: string) => {
-    if (!organizationId) return;
-    if (!window.confirm("Remove this member from the organization?")) return;
-    try {
-      await organizationApi.removeMember(organizationId, memberId);
-      toast.success("Member removed.");
-      await handleRefreshAll();
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Could not remove member."));
-    }
+  const handleRemoveMember = (memberId: string) => {
+    setPendingTeamDelete({ kind: "member", id: memberId });
   };
 
   const handleInvite = async (e: React.FormEvent) => {
@@ -1169,6 +1186,23 @@ function TeamManagementContent() {
           </div>
         </div>
       )}
+      <ConfirmDeleteModal
+        isOpen={Boolean(pendingTeamDelete)}
+        title={
+          pendingTeamDelete?.kind === "role"
+            ? "Delete Organization Role?"
+            : "Remove Team Member?"
+        }
+        description={
+          pendingTeamDelete?.kind === "role"
+            ? "Are you sure you want to delete this role? Members will need another role assigned."
+            : "Are you sure you want to remove this member from the organization?"
+        }
+        confirmLabel={pendingTeamDelete?.kind === "role" ? "Delete Role" : "Remove Member"}
+        isDeleting={deletingTeamItem}
+        onCancel={() => setPendingTeamDelete(null)}
+        onConfirm={() => void handleConfirmTeamDelete()}
+      />
     </div>
   );
 }

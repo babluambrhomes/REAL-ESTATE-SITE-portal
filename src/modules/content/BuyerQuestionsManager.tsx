@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 import { crmApi, type ApiCommonQuestion } from "@/modules/crm/crm.api";
 import {
   getApiErrorMessage as getErrorMessage,
@@ -140,6 +141,9 @@ export function BuyerQuestionsManager() {
       toast.error(getErrorMessage(err, "Failed to update question status"));
     },
   });
+
+  const [deleteTargetQuestion, setDeleteTargetQuestion] =
+    useState<ApiCommonQuestion | null>(null);
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => crmApi.deleteSellerQuestion(id),
@@ -392,11 +396,7 @@ export function BuyerQuestionsManager() {
                     <button
                       type="button"
                       disabled={deleteMutation.isPending}
-                      onClick={() => {
-                        if (window.confirm("Delete this buyer question?")) {
-                          deleteMutation.mutate(item.id);
-                        }
-                      }}
+                      onClick={() => setDeleteTargetQuestion(item)}
                       className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
                       title="Delete question"
                     >
@@ -475,6 +475,24 @@ export function BuyerQuestionsManager() {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTargetQuestion)}
+        title="Delete Buyer Question?"
+        description={
+          deleteTargetQuestion
+            ? `Are you sure you want to delete "${deleteTargetQuestion.question}"?`
+            : ""
+        }
+        isDeleting={deleteMutation.isPending}
+        onCancel={() => setDeleteTargetQuestion(null)}
+        onConfirm={() => {
+          if (!deleteTargetQuestion) return;
+          deleteMutation.mutate(deleteTargetQuestion.id, {
+            onSettled: () => setDeleteTargetQuestion(null),
+          });
+        }}
+      />
     </div>
   );
 }

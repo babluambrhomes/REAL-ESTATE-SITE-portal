@@ -10,7 +10,6 @@ import {
   ArrowLeft,
   Bold,
   CheckCircle2,
-  Edit3,
   Eye,
   FileText,
   Home,
@@ -36,6 +35,7 @@ import {
   Calendar,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { ConfirmDeleteModal, CrudActionGroup } from "@/components/ui/ConfirmDeleteModal";
 import { sellerApi, type SellerBlogPost } from "@/modules/seller/seller.api";
 import {
   isUnoptimizedPropertyImage,
@@ -282,13 +282,16 @@ export function SellerBlogPostsManager({
     }
   };
 
-  const handleArchivePost = async (postId: string) => {
-    if (!canManageBlogs) return;
-    setBusyId(postId);
+  const [archiveTargetPost, setArchiveTargetPost] = useState<SellerBlogPost | null>(null);
+
+  const handleConfirmArchivePost = async () => {
+    if (!canManageBlogs || !archiveTargetPost) return;
+    setBusyId(archiveTargetPost.id);
     try {
-      await sellerApi.archiveMyBlogPost(postId);
+      await sellerApi.archiveMyBlogPost(archiveTargetPost.id);
       await queryClient.invalidateQueries({ queryKey: ["seller", "blog-posts"] });
       toast.success("Blog post archived");
+      setArchiveTargetPost(null);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Could not archive blog post."));
     } finally {
@@ -786,15 +789,6 @@ export function SellerBlogPostsManager({
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            {detailPost && canManageBlogs && (
-              <button
-                type="button"
-                onClick={() => openEditView(detailPost)}
-                className="h-9 px-3.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-[#0B132B] cursor-pointer"
-              >
-                Edit Blog
-              </button>
-            )}
             <button
               type="button"
               onClick={() => setMode("list")}
@@ -916,15 +910,13 @@ export function SellerBlogPostsManager({
                           <span className="inline-flex items-center gap-1">
                             <Calendar size={11} /> {pDate}
                           </span>
-                          {canManageBlogs && (
-                            <button
-                              type="button"
-                              onClick={() => openEditView(p)}
-                              className="px-2.5 py-1 rounded-md border border-slate-200 text-[#0B132B] font-semibold inline-flex items-center gap-1 cursor-pointer hover:border-[#1865F2]"
-                            >
-                              <Edit3 size={10} /> Edit
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDetailPost(p)}
+                            className="px-2.5 py-1 rounded-md border border-slate-200 text-[#0B132B] font-semibold inline-flex items-center gap-1 cursor-pointer hover:border-[#1865F2]"
+                          >
+                            <Eye size={10} /> View
+                          </button>
                         </div>
                       </div>
                     );
@@ -1280,31 +1272,21 @@ export function SellerBlogPostsManager({
                       </span>
                     </div>
 
-                    {canManageBlogs && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => openEditView(post)}
-                          className="h-7 px-2.5 rounded-lg border border-slate-200 hover:border-[#1865F2] text-[#0B132B] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1"
-                        >
-                          <Edit3 size={11} />
-                          <span>Edit</span>
-                        </button>
-
-                        {post.status !== BlogStatus.ARCHIVED && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleArchivePost(post.id)}
-                            className="w-7 h-7 rounded-lg border border-rose-200 text-rose-500 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
-                            title="Archive post"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </div>
-                    )}
+                    <CrudActionGroup
+                      compact
+                      disabled={isBusy}
+                      onView={() => {
+                        setSelectedDetailPost(post);
+                        setMode("details");
+                      }}
+                      onEdit={canManageBlogs ? () => openEditView(post) : undefined}
+                      onDelete={
+                        canManageBlogs && post.status !== BlogStatus.ARCHIVED
+                          ? () => setArchiveTargetPost(post)
+                          : undefined
+                      }
+                      deleteLabel="Archive"
+                    />
                   </div>
                 </div>
               </div>
@@ -1312,6 +1294,20 @@ export function SellerBlogPostsManager({
           })}
         </div>
       )}
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(archiveTargetPost)}
+        title="Archive Blog Post?"
+        description={
+          archiveTargetPost
+            ? `Are you sure you want to archive "${archiveTargetPost.title}"?`
+            : ""
+        }
+        confirmLabel="Archive Post"
+        isDeleting={Boolean(archiveTargetPost && busyId === archiveTargetPost.id)}
+        onCancel={() => setArchiveTargetPost(null)}
+        onConfirm={() => void handleConfirmArchivePost()}
+      />
     </div>
   );
 }

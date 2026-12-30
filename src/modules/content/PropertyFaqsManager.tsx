@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 import { propertyApi, type PropertyFaq } from "@/modules/property/property.api";
 import { useMyProperties } from "@/modules/property/property.hooks";
 import {
@@ -81,6 +82,7 @@ export function PropertyFaqsManager({
   );
 
   const [editingFaq, setEditingFaq] = useState<PropertyFaq | null>(null);
+  const [deleteFaqTarget, setDeleteFaqTarget] = useState<PropertyFaq | null>(null);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [isActive, setIsActive] = useState(true);
@@ -405,11 +407,7 @@ export function PropertyFaqsManager({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          if (window.confirm("Delete this FAQ?")) {
-                            deleteMutation.mutate(item.id);
-                          }
-                        }}
+                        onClick={() => setDeleteFaqTarget(item)}
                         className="text-rose-500 hover:text-rose-700 cursor-pointer"
                         title="Delete FAQ"
                       >
@@ -528,6 +526,24 @@ export function PropertyFaqsManager({
       </div>
 
       <div className="h-1.5 rounded-full bg-[#1865F2] w-full opacity-85" />
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteFaqTarget)}
+        title="Delete Property FAQ?"
+        description={
+          deleteFaqTarget
+            ? `Are you sure you want to delete "${deleteFaqTarget.question}"?`
+            : ""
+        }
+        isDeleting={deleteMutation.isPending}
+        onCancel={() => setDeleteFaqTarget(null)}
+        onConfirm={() => {
+          if (!deleteFaqTarget) return;
+          deleteMutation.mutate(deleteFaqTarget.id, {
+            onSettled: () => setDeleteFaqTarget(null),
+          });
+        }}
+      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 import { sellerApi, type SellerFaq } from "@/modules/seller/seller.api";
 import {
   getApiErrorMessage as getFaqApiError,
@@ -145,13 +146,16 @@ export function SellerFaqsManager({
     }
   };
 
-  const handleDeleteFaq = async (faqId: string) => {
-    if (!canEditFaqs) return;
-    setBusyId(faqId);
+  const [deleteFaqTarget, setDeleteFaqTarget] = useState<SellerFaq | null>(null);
+
+  const handleConfirmDeleteFaq = async () => {
+    if (!canEditFaqs || !deleteFaqTarget) return;
+    setBusyId(deleteFaqTarget.id);
     try {
-      await sellerApi.deleteMyFaq(faqId);
+      await sellerApi.deleteMyFaq(deleteFaqTarget.id);
       await queryClient.invalidateQueries({ queryKey: ["seller", "faqs"] });
       toast.success("FAQ deleted");
+      setDeleteFaqTarget(null);
     } catch (err) {
       toast.error(getFaqApiError(err, "Could not delete FAQ."));
     } finally {
@@ -285,7 +289,7 @@ export function SellerFaqsManager({
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => void handleDeleteFaq(faq.id)}
+                          onClick={() => setDeleteFaqTarget(faq)}
                           className="text-rose-500 hover:text-rose-700 cursor-pointer"
                           title="Delete FAQ"
                         >
@@ -400,6 +404,19 @@ export function SellerFaqsManager({
       </div>
 
       <div className="h-1.5 rounded-full bg-[#1865F2] w-full opacity-85" />
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteFaqTarget)}
+        title="Delete Seller FAQ?"
+        description={
+          deleteFaqTarget
+            ? `Are you sure you want to delete "${deleteFaqTarget.question}"?`
+            : ""
+        }
+        isDeleting={Boolean(deleteFaqTarget && busyId === deleteFaqTarget.id)}
+        onCancel={() => setDeleteFaqTarget(null)}
+        onConfirm={() => void handleConfirmDeleteFaq()}
+      />
     </div>
   );
 }

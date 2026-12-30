@@ -27,6 +27,7 @@ import {
 import { ScheduleFollowUpModal, type FollowUpPayload } from "@/modules/crm/ScheduleFollowUpModal";
 import { AddNoteModal } from "@/modules/crm/AddNoteModal";
 import { usePermissions } from "@/helpers/usePermissions";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 import toast from "react-hot-toast";
 
 interface TaskRowItem {
@@ -301,14 +302,21 @@ export const PortalCrmTasks = ({ onSelectLead }: PortalCrmTasksProps) => {
     }
   };
 
-  const handleDeleteFollowUp = async (row: TaskRowItem) => {
-    if (isSyntheticTask(row.id)) return;
+  const [pendingDeleteTask, setPendingDeleteTask] = useState<TaskRowItem | null>(null);
+  const [isDeletingTask, setIsDeletingTask] = useState(false);
+
+  const handleConfirmDeleteFollowUp = async () => {
+    if (!pendingDeleteTask || isSyntheticTask(pendingDeleteTask.id)) return;
+    setIsDeletingTask(true);
     try {
-      await crmApi.deleteFollowUp(row.id);
+      await crmApi.deleteFollowUp(pendingDeleteTask.id);
       await queryClient.invalidateQueries({ queryKey: ["crm-follow-ups"] });
+      setPendingDeleteTask(null);
       toast.success("Follow-up deleted.");
     } catch {
       toast.error("Could not delete follow-up.");
+    } finally {
+      setIsDeletingTask(false);
     }
   };
 
@@ -678,7 +686,7 @@ export const PortalCrmTasks = ({ onSelectLead }: PortalCrmTasksProps) => {
                                   type="button"
                                   onClick={() => {
                                     setOpenMenuId(null);
-                                    void handleDeleteFollowUp(row);
+                                    setPendingDeleteTask(row);
                                   }}
                                   className="w-full px-3 py-2 hover:bg-rose-50 flex items-center gap-2 text-rose-600 cursor-pointer"
                                 >
@@ -710,6 +718,18 @@ export const PortalCrmTasks = ({ onSelectLead }: PortalCrmTasksProps) => {
         isOpen={noteModalOpen}
         onClose={() => setNoteModalOpen(false)}
         onSave={handleSaveNote}
+      />
+      <ConfirmDeleteModal
+        isOpen={Boolean(pendingDeleteTask)}
+        title="Delete Follow-up Task?"
+        description={
+          pendingDeleteTask
+            ? `Are you sure you want to delete the follow-up for "${pendingDeleteTask.leadName}"?`
+            : ""
+        }
+        isDeleting={isDeletingTask}
+        onCancel={() => setPendingDeleteTask(null)}
+        onConfirm={() => void handleConfirmDeleteFollowUp()}
       />
     </div>
   );

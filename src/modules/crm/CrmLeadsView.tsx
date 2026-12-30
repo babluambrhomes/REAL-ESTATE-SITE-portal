@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, RotateCw, Upload } from "lucide-react";
 import toast from "react-hot-toast";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 import { Can } from "@/guards/Can";
 import { usePermissions } from "@/helpers/usePermissions";
 import { propertyApi } from "@/modules/property/property.api";
@@ -326,22 +327,30 @@ export const PortalCrmLeads = ({
     toast.success(`Imported ${createdRows.length} lead(s) successfully!`);
   };
 
-  const handleDeleteLead = async (leadId: string) => {
+  const [pendingDeleteLeadId, setPendingDeleteLeadId] = useState<string | null>(null);
+  const [isDeletingLead, setIsDeletingLead] = useState(false);
+
+  const handleDeleteLead = async () => {
+    if (!pendingDeleteLeadId) return;
     if (!can("lead.delete")) return toast.error("You do not have permission to delete leads.");
+    const leadId = pendingDeleteLeadId;
     const previousLeads = leads;
+    setIsDeletingLead(true);
     setContextMenuLeadId(null);
     setLeads((prev) => prev.filter((l) => l.id !== leadId));
-    if (propertyApi.isUUID(leadId)) {
-      try {
+    try {
+      if (propertyApi.isUUID(leadId)) {
         await crmApi.deleteEnquiry(leadId);
         await invalidateCrmCaches(leadId);
-      } catch {
-        setLeads(previousLeads);
-        toast.error("Could not delete lead.");
-        return;
       }
+      setPendingDeleteLeadId(null);
+      toast.success("Lead removed");
+    } catch {
+      setLeads(previousLeads);
+      toast.error("Could not delete lead.");
+    } finally {
+      setIsDeletingLead(false);
     }
-    toast.success("Lead removed");
   };
 
   const handleOpenRowModal = (
@@ -490,7 +499,10 @@ export const PortalCrmLeads = ({
           }
           onSelectLead={onSelectLead}
           onUpdateStatus={(id, s) => void handleUpdateStatus(id, s)}
-          onDeleteLead={(id) => void handleDeleteLead(id)}
+          onDeleteLead={(id) => {
+            setContextMenuLeadId(null);
+            setPendingDeleteLeadId(id);
+          }}
           onOpenModal={handleOpenRowModal}
         />
       </div>
@@ -597,6 +609,14 @@ export const PortalCrmLeads = ({
             toast.error("Could not assign selected leads.");
           }
         }}
+      />
+      <ConfirmDeleteModal
+        isOpen={Boolean(pendingDeleteLeadId)}
+        title="Delete Lead?"
+        description="Are you sure you want to permanently remove this lead enquiry?"
+        isDeleting={isDeletingLead}
+        onCancel={() => setPendingDeleteLeadId(null)}
+        onConfirm={() => void handleDeleteLead()}
       />
     </div>
   );

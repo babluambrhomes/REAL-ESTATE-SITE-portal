@@ -9,8 +9,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Download,
-  Edit3,
-  Eye,
   Home,
   MoreVertical,
   PlusCircle,
@@ -21,6 +19,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
+import { ConfirmDeleteModal, CrudActionGroup } from "@/components/ui/ConfirmDeleteModal";
 import { getApiErrorMessage } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { propertyApi } from "@/modules/property/property.api";
@@ -629,42 +628,18 @@ export function MyPropertiesTab({
 
                 {/* Separated View | Edit | Delete Actions */}
                 <div className="flex items-center gap-1.5 ml-auto shrink-0 relative">
-                  <button
-                    type="button"
-                    onClick={() => onOpenPreview(p)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[12px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                    title="View Property"
-                  >
-                    <Eye size={13} className="text-slate-500" />
-                    <span>View</span>
-                  </button>
-
-                  <Can action="property.update">
-                    <button
-                      type="button"
-                      onClick={() => handleEditProperty(p)}
-                      className="px-3 py-1.5 rounded-lg border border-blue-100 bg-[#F0F5FF] hover:bg-blue-100 text-[#1865F2] text-[12px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                      title="Edit Property"
-                    >
-                      <Edit3 size={13} />
-                      <span>Edit</span>
-                    </button>
-                  </Can>
-
-                  <Can action="property.delete">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveMenuId(null);
-                        setDeleteTarget({ mode: "single", property: p });
-                      }}
-                      className="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-600 text-[12px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                      title="Delete Property"
-                    >
-                      <Trash2 size={13} />
-                      <span>Delete</span>
-                    </button>
-                  </Can>
+                  <CrudActionGroup
+                    onView={() => onOpenPreview(p)}
+                    onEdit={can("property.update") ? () => handleEditProperty(p) : undefined}
+                    onDelete={
+                      can("property.delete")
+                        ? () => {
+                            setActiveMenuId(null);
+                            setDeleteTarget({ mode: "single", property: p });
+                          }
+                        : undefined
+                    }
+                  />
 
                   <div className="relative">
                     <button
@@ -737,49 +712,24 @@ export function MyPropertiesTab({
         )}
       </div>
 
-      {/* Dedicated Delete Property Confirmation Modal */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 font-jakarta">
-          <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                <Trash2 size={18} />
-              </div>
-              <div className="space-y-1">
-                <h4 className="text-sm font-bold text-[#0B132B]">
-                  {deleteTarget.mode === "bulk"
-                    ? `Delete ${deleteTarget.ids.length} Properties?`
-                    : "Delete Property Listing?"}
-                </h4>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  {deleteTarget.mode === "bulk"
-                    ? "Selected listings will be permanently removed from your portal."
-                    : `Are you sure you want to delete "${deleteTarget.property.title}"? This action cannot be undone.`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={isDeleting}
-                onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isDeleting}
-                onClick={() => void handleConfirmDelete()}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                {isDeleting ? "Deleting..." : "Confirm Delete"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTarget)}
+        title={
+          deleteTarget?.mode === "bulk"
+            ? `Delete ${deleteTarget.ids.length} Properties?`
+            : "Delete Property Listing?"
+        }
+        description={
+          deleteTarget?.mode === "bulk"
+            ? "Selected listings will be permanently removed from your portal."
+            : deleteTarget
+              ? `Are you sure you want to delete "${deleteTarget.property.title}"? This action cannot be undone.`
+              : ""
+        }
+        isDeleting={isDeleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }
