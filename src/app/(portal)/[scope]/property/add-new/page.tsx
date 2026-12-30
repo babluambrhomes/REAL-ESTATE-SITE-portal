@@ -1086,64 +1086,73 @@ function PostPropertyWizard({
 
           {/* Shared Bottom Action Bar for Steps 2–7 */}
           {currentStep > 1 && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:px-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
-              <button
-                type="button"
-                onClick={handlePrev}
-                disabled={isSubmitting}
-                className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <ArrowLeft size={14} />
-                <span>Back</span>
-              </button>
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:px-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  disabled={isSubmitting}
+                  className="px-7 py-2.5 rounded-xl bg-[#F4F6FA] hover:bg-slate-200/70 text-xs font-semibold text-[#0B132B] transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <ArrowLeft size={14} />
+                  <span>Back</span>
+                </button>
 
-              <div className="flex items-center gap-3">
-                {!isEditMode && (
-                  <Can action="property.create">
-                    <button
-                      type="button"
-                      onClick={handleSaveDraft}
-                      disabled={isSubmitting}
-                      className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs disabled:opacity-50"
-                    >
-                      <FileText size={14} className="text-slate-400" />
-                      <span>Save as Draft</span>
-                    </button>
-                  </Can>
-                )}
+                <div className="flex items-center gap-3">
+                  {!isEditMode && (
+                    <Can action="property.create">
+                      <button
+                        type="button"
+                        onClick={handleSaveDraft}
+                        disabled={isSubmitting}
+                        className="px-6 py-2.5 rounded-xl border border-[#DBEAFE] bg-[#EAF2FF] hover:bg-blue-100/80 text-xs font-semibold text-[#1865F2] transition-colors cursor-pointer flex items-center gap-2 disabled:opacity-50"
+                      >
+                        <FileText size={15} className="text-[#1865F2]" />
+                        <span>Save as Draft</span>
+                      </button>
+                    </Can>
+                  )}
 
-                {currentStep === 7 ? (
-                  <Can anyOf={["property.publish", "property.create", "property.update"]}>
-                    <button
-                      type="button"
-                      onClick={handleNext}
-                      disabled={isSubmitting}
-                      className="px-7 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                      <span>
-                        {isSubmitting
-                          ? isEditMode
-                            ? "Updating..."
-                            : "Publishing..."
-                          : isEditMode
-                            ? "Update Listing"
-                            : "Publish Listing"}
-                      </span>
-                      <ArrowRight size={14} />
-                    </button>
-                  </Can>
-                ) : (
-                  <Can anyOf={isEditMode ? ["property.update"] : ["property.create"]}>
-                    <button
-                      type="button"
-                      onClick={handleNext}
-                      className="px-7 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-98"
-                    >
-                      <span>Save &amp; Continue</span>
-                      <ArrowRight size={14} />
-                    </button>
-                  </Can>
-                )}
+                  {currentStep === 7 ? (
+                    <Can anyOf={["property.publish", "property.create", "property.update"]}>
+                      <button
+                        type="button"
+                        onClick={handleNext}
+                        disabled={isSubmitting}
+                        className="px-8 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-2 active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        <span>
+                          {isSubmitting
+                            ? isEditMode
+                              ? "Updating..."
+                              : "Publishing..."
+                            : isEditMode
+                              ? "Update Listing"
+                              : "Publish Listing"}
+                        </span>
+                        <ArrowRight size={14} />
+                      </button>
+                    </Can>
+                  ) : (
+                    <Can anyOf={isEditMode ? ["property.update"] : ["property.create"]}>
+                      <button
+                        type="button"
+                        onClick={handleNext}
+                        className="px-8 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-semibold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-2 active:scale-98"
+                      >
+                        <span>Save &amp; Continue</span>
+                        <ArrowRight size={14} />
+                      </button>
+                    </Can>
+                  )}
+                </div>
+              </div>
+
+              <div className="w-full h-1.5 rounded-full bg-slate-200/70 overflow-hidden">
+                <div
+                  className="h-full bg-[#1865F2] rounded-full transition-all duration-300"
+                  style={{ width: `${Math.round((currentStep / 7) * 100)}%` }}
+                />
               </div>
             </div>
           )}

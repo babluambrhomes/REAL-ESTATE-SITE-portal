@@ -167,18 +167,8 @@ export function PropertyLocationMap({
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Selected Location Summary Pill */}
-      <div className="pointer-events-none absolute top-3 left-3 max-w-[82%] rounded-xl bg-white/95 backdrop-blur-xs border border-slate-200 px-3 py-1.5 text-[11px] font-bold text-[#0B132B] shadow-md truncate">
-        {label || "Click map or search locality to place pin"}
-      </div>
-
-      {/* Coordinates Pill */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-white/90 border border-slate-200 px-2.5 py-1 text-[10px] font-semibold text-slate-600 shadow-xs">
-        {latitude.toFixed(4)}, {longitude.toFixed(4)}
-      </div>
-
-      {/* Zoom & Recenter Controls (Matching Frontend Hero Map) */}
-      <div className="absolute top-3 right-3 flex flex-col gap-1.5 z-10">
+      {/* Zoom & Recenter Controls (Top-Left matching updated Figma) */}
+      <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10">
         <button
           type="button"
           onClick={() => mapRef.current?.zoomIn({ duration: 250 })}
@@ -203,6 +193,21 @@ export function PropertyLocationMap({
         >
           <LocateFixed size={14} />
         </button>
+      </div>
+
+      {/* Drag Pin Hint & Selected Location Pill */}
+      <div className="pointer-events-none absolute top-3 left-14 right-3 flex flex-wrap items-center justify-between gap-2 z-10">
+        <div className="max-w-[260px] rounded-xl bg-white/95 backdrop-blur-xs border border-slate-200 px-3 py-1.5 text-[11px] font-bold text-[#0B132B] shadow-md truncate">
+          {label || "Click map or search locality to place pin"}
+        </div>
+        <div className="hidden sm:block rounded-xl bg-white/95 backdrop-blur-xs border border-slate-200/90 px-3 py-1.5 text-[10.5px] font-medium text-slate-600 shadow-md">
+          Drag the pin to adjust the exact location
+        </div>
+      </div>
+
+      {/* Coordinates Pill */}
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-white/90 border border-slate-200 px-2.5 py-1 text-[10px] font-semibold text-slate-600 shadow-xs">
+        {latitude.toFixed(4)}, {longitude.toFixed(4)}
       </div>
 
       {/* Map View / Satellite View Switcher */}

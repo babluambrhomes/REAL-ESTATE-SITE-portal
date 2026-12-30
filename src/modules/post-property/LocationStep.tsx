@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, MapPin, Search, X } from "lucide-react";
+import { Building2, ChevronDown, Loader2, MapPin, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { locationApi, type LocationSuggestionItem } from "@/modules/property/property.api";
 import {
@@ -23,6 +23,8 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
   const isListedCity = CITY_OPTIONS.includes(form.selectedCity);
   const [isSearchingMap, setIsSearchingMap] = useState(false);
   const [showAutocomplete, setShowAutocomplete] = useState(false);
+  const [latDraft, setLatDraft] = useState<{ coord: number; raw: string } | null>(null);
+  const [lngDraft, setLngDraft] = useState<{ coord: number; raw: string } | null>(null);
   const trimmedSearch = form.locationSearch.trim();
   const [debouncedQuery, setDebouncedQuery] = useState("");
 
@@ -76,6 +78,31 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
     typeof form.longitude === "number" && Number.isFinite(form.longitude)
       ? form.longitude
       : cityCoords.lng;
+
+  const latDisplay =
+    latDraft && latDraft.coord === latitude ? latDraft.raw : String(Number(latitude.toFixed(6)));
+  const lngDisplay =
+    lngDraft && lngDraft.coord === longitude ? lngDraft.raw : String(Number(longitude.toFixed(6)));
+
+  const handleLatitudeInput = (raw: string) => {
+    const num = Number(raw);
+    if (raw.trim() !== "" && !Number.isNaN(num) && Number.isFinite(num) && num >= -90 && num <= 90) {
+      setLatDraft({ coord: num, raw });
+      onChange("latitude", num);
+    } else {
+      setLatDraft({ coord: latitude, raw });
+    }
+  };
+
+  const handleLongitudeInput = (raw: string) => {
+    const num = Number(raw);
+    if (raw.trim() !== "" && !Number.isNaN(num) && Number.isFinite(num) && num >= -180 && num <= 180) {
+      setLngDraft({ coord: num, raw });
+      onChange("longitude", num);
+    } else {
+      setLngDraft({ coord: longitude, raw });
+    }
+  };
 
   const applyLocationSuggestion = (item: LocationSuggestionItem) => {
     const locality =
@@ -184,11 +211,12 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
     .join(", ");
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-2xs space-y-6">
+    <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-2xs space-y-5">
       <div>
-        <h3 className="text-[17px] font-bold text-[#0B132B]">2. Location</h3>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Where is your property located? Search, drag, or click the map pin to set the exact coordinates.
+        <h3 className="text-[18px] font-bold text-[#0B132B]">2.Location</h3>
+        <p className="text-xs text-slate-600 mt-0.5">Where is your property location?</p>
+        <p className="text-xs text-slate-500">
+          Add the exact location so buyers can find your property easily.
         </p>
       </div>
 
@@ -323,15 +351,17 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
             })}
       </div>
 
-      {/* Interactive MapLibre Map Preview & Location Form */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
-        <div className="lg:col-span-7 relative h-[320px] sm:h-[360px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+      {/* Interactive MapLibre Map Preview & Right Form Panel (Sir's Updated Figma Layout) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-1 items-start">
+        <div className="lg:col-span-7 relative h-[350px] sm:h-[380px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
           <PropertyLocationMap
             latitude={latitude}
             longitude={longitude}
             mapMode={form.mapMode}
             label={mapSummaryLabel}
             onChangeCoordinates={(lat, lng) => {
+              setLatDraft(null);
+              setLngDraft(null);
               onChange("latitude", lat);
               onChange("longitude", lng);
             }}
@@ -340,39 +370,56 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
         </div>
 
         <div className="lg:col-span-5 space-y-3.5">
-          <div className="grid grid-cols-2 gap-3">
+          {/* Row 1: City * | Locality/Sector * */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 City <span className="text-rose-500">*</span>
               </label>
-              <select
-                value={isListedCity ? form.selectedCity : "__custom__"}
-                onChange={(e) => handleCitySelect(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-              >
-                {!isListedCity && form.selectedCity && (
-                  <option value={form.selectedCity}>{form.selectedCity}</option>
-                )}
-                {CITY_OPTIONS.map((city) => (
-                  <option key={city} value={city}>
-                    {city}
-                  </option>
-                ))}
-                <option value="__custom__">Other City...</option>
-              </select>
+              <div className="relative">
+                <MapPin
+                  size={13}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                />
+                <select
+                  value={isListedCity ? form.selectedCity : "__custom__"}
+                  onChange={(e) => handleCitySelect(e.target.value)}
+                  className="w-full h-10 pl-8 pr-7 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs appearance-none cursor-pointer"
+                >
+                  {!isListedCity && form.selectedCity && (
+                    <option value={form.selectedCity}>{form.selectedCity}</option>
+                  )}
+                  {CITY_OPTIONS.map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                  <option value="__custom__">Other City...</option>
+                </select>
+                <ChevronDown
+                  size={13}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+              </div>
             </div>
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                State <span className="text-rose-500">*</span>
+                Locality/Sector <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="text"
-                value={form.selectedState}
-                onChange={(e) => onChange("selectedState", e.target.value)}
-                placeholder="e.g. Uttar Pradesh"
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-              />
+              <div className="relative">
+                <MapPin
+                  size={13}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  value={form.selectedLocality}
+                  onChange={(e) => onChange("selectedLocality", e.target.value)}
+                  placeholder="e.g. Noida Extension"
+                  className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
+                />
+              </div>
             </div>
           </div>
 
@@ -391,70 +438,120 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
             </div>
           )}
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Locality / Sector <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={form.selectedLocality}
-              onChange={(e) => onChange("selectedLocality", e.target.value)}
-              placeholder="e.g. Sector 150, Noida Extension"
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
+          {/* Row 2: Tower/ Block | Pin Code * */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Tower / Block
+                Tower/ Block
               </label>
-              <input
-                type="text"
-                value={form.towerBlock}
-                onChange={(e) => onChange("towerBlock", e.target.value)}
-                placeholder="e.g. Tower A"
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-              />
+              <div className="relative">
+                <Building2
+                  size={13}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  value={form.towerBlock}
+                  onChange={(e) => onChange("towerBlock", e.target.value)}
+                  placeholder="e.g. Tower A"
+                  className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
+                />
+              </div>
             </div>
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 Pin Code <span className="text-rose-500">*</span>
               </label>
+              <div className="relative">
+                <MapPin
+                  size={13}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={form.pinCode}
+                  onChange={(e) => onChange("pinCode", e.target.value.replace(/\D/g, ""))}
+                  placeholder="6-digit pincode"
+                  className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Row 3: State * | Full Address */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-5">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                State <span className="text-rose-500">*</span>
+              </label>
               <input
                 type="text"
-                maxLength={6}
-                value={form.pinCode}
-                onChange={(e) => onChange("pinCode", e.target.value.replace(/\D/g, ""))}
-                placeholder="6-digit pincode"
+                value={form.selectedState}
+                onChange={(e) => onChange("selectedState", e.target.value)}
+                placeholder="e.g. Uttar Pradesh"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
+              />
+            </div>
+
+            <div className="sm:col-span-7">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Full Address
+              </label>
+              <input
+                type="text"
+                value={form.fullAddress}
+                onChange={(e) => onChange("fullAddress", e.target.value)}
+                placeholder="Sector 4, Gaur City, Noida Extension..."
                 className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
               />
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Full Address (Optional)
-            </label>
-            <input
-              type="text"
-              value={form.fullAddress}
-              onChange={(e) => onChange("fullAddress", e.target.value)}
-              placeholder="House/Flat no., street, landmark"
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] shadow-2xs"
-            />
-          </div>
-
-          <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100 flex items-center gap-2.5">
+          {/* Row 4: Pin Your Property Callout Card */}
+          <div className="p-3 rounded-xl bg-[#F0F6FF] border border-[#DBEAFE] flex items-center gap-2.5">
             <MapPin size={18} className="text-[#1865F2] shrink-0" />
             <div>
-              <h6 className="text-[11.5px] font-bold text-[#1865F2]">
-                Verified Address Formatting
+              <h6 className="text-[11.5px] font-bold text-[#0B132B]">
+                Pin Your Property on the Map
               </h6>
               <p className="text-[10px] text-slate-500">
-                City, locality, and 6-digit pincode help buyers discover your listing accurately.
+                Drag the pin to the exact location of your property.
               </p>
+            </div>
+          </div>
+
+          {/* Row 5: Longitude & Latitude Editable Coordinates (Sir's Figma Update) */}
+          <div className="grid grid-cols-2 gap-3 pt-0.5">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Longitude
+              </label>
+              <input
+                type="number"
+                step="any"
+                value={lngDisplay}
+                onChange={(e) => handleLongitudeInput(e.target.value)}
+                onBlur={() => setLngDraft(null)}
+                placeholder="77.5040"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Latitude
+              </label>
+              <input
+                type="number"
+                step="any"
+                value={latDisplay}
+                onChange={(e) => handleLatitudeInput(e.target.value)}
+                onBlur={() => setLatDraft(null)}
+                placeholder="28.4744"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
+              />
             </div>
           </div>
         </div>
