@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { PageLoader } from "@/components/ui/PageLoader";
+import { DynamicFieldGrid, type DynamicFieldConfig } from "@/components/ui/DynamicFieldGrid";
 import { Can } from "@/guards/Can";
 import { getApiErrorMessage, validateWithToast } from "@/helpers";
 import { kycDocumentUploadSchema, kycFileSchema } from "@/modules/account/account.schema";
@@ -553,36 +554,32 @@ function ManageDocumentsContent() {
             </div>
 
             <div className="mt-5 space-y-4">
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                  Document type
-                </label>
-                <select
-                  value={docType}
-                  onChange={(event) =>
-                    handleDocTypeChange(event.target.value as KycDocType)
-                  }
-                  className="h-10 w-full rounded-lg border border-slate-200 px-3 text-xs"
-                >
-                  {typeOptions.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                  Title
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  className="h-10 w-full rounded-lg border border-slate-200 px-3 text-xs outline-none focus:border-[#1865F2]"
-                />
-              </div>
+              <DynamicFieldGrid
+                fields={
+                  [
+                    {
+                      key: "docType",
+                      label: "Document type",
+                      type: "select",
+                      options: typeOptions,
+                    },
+                    {
+                      key: "title",
+                      label: "Title",
+                      type: "text",
+                      required: true,
+                    },
+                  ] satisfies DynamicFieldConfig<"docType" | "title">[]
+                }
+                values={{ docType, title }}
+                onChange={(key, val) => {
+                  if (key === "docType") handleDocTypeChange(val as KycDocType);
+                  else setTitle(val);
+                }}
+                gridClassName="space-y-4"
+                variant="compact"
+                labelClassName="mb-1.5 block text-xs font-bold text-slate-700"
+              />
 
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-slate-700">File</label>

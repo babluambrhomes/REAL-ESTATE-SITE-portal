@@ -408,93 +408,82 @@ export function PublicProfileTab({
               )}
             </div>
 
-            {/* Social Profiles */}
+            {/* Social Profiles (Loop Driven) */}
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-[#0B132B]">Social Profiles (Optional)</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="url"
-                  placeholder="LinkedIn Profile URL"
-                  value={form.linkedinUrl}
-                  onChange={(e) => onChange("linkedinUrl", e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
-                />
-                <input
-                  type="url"
-                  placeholder="YouTube Channel URL"
-                  value={form.youtubeUrl}
-                  onChange={(e) => onChange("youtubeUrl", e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
-                />
-                <input
-                  type="url"
-                  placeholder="Instagram Profile URL"
-                  value={form.instagramUrl}
-                  onChange={(e) => onChange("instagramUrl", e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
-                />
-                <input
-                  type="url"
-                  placeholder="Facebook Profile URL"
-                  value={form.facebookUrl}
-                  onChange={(e) => onChange("facebookUrl", e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
-                />
+                {(
+                  [
+                    { key: "linkedinUrl", placeholder: "LinkedIn Profile URL" },
+                    { key: "youtubeUrl", placeholder: "YouTube Channel URL" },
+                    { key: "instagramUrl", placeholder: "Instagram Profile URL" },
+                    { key: "facebookUrl", placeholder: "Facebook Profile URL" },
+                  ] as const
+                ).map((social) => (
+                  <input
+                    key={social.key}
+                    type="url"
+                    placeholder={social.placeholder}
+                    value={form[social.key]}
+                    onChange={(e) => onChange(social.key, e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
+                  />
+                ))}
               </div>
             </div>
 
-            {/* Availability & Buyer Contact Visibility */}
+            {/* Availability & Buyer Contact Visibility (Loop Driven) */}
             <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3.5">
               <h3 className="text-xs font-bold text-[#0B132B]">Visibility &amp; Availability</h3>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <span className="text-[11.5px] font-semibold text-slate-800 block">
-                    Show Contact to Buyers
-                  </span>
-                  <span className="text-[10.5px] text-slate-500">
-                    Allow buyers to see your contact number &amp; email on your public page.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onChange("showContactToBuyers", !form.showContactToBuyers)}
-                  aria-label="Toggle show contact to buyers"
-                  className={`w-10 h-5 flex items-center rounded-full p-0.5 cursor-pointer transition-colors shrink-0 ${
-                    form.showContactToBuyers ? "bg-[#1865F2]" : "bg-slate-300"
-                  }`}
-                >
+              {(
+                [
+                  {
+                    key: "showContactToBuyers",
+                    title: "Show Contact to Buyers",
+                    desc: "Allow buyers to see your contact number & email on your public page.",
+                    ariaLabel: "Toggle show contact to buyers",
+                    activeClass: "bg-[#1865F2]",
+                  },
+                  {
+                    key: "isAvailable",
+                    title: "Available for Enquiries",
+                    desc: "Show as active and accepting new buyer enquiries.",
+                    ariaLabel: "Toggle available for enquiries",
+                    activeClass: "bg-emerald-600",
+                  },
+                ] as const
+              ).map((toggle, idx) => {
+                const enabled = Boolean(form[toggle.key]);
+                return (
                   <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-xs transform transition-transform ${
-                      form.showContactToBuyers ? "translate-x-5" : "translate-x-0"
+                    key={toggle.key}
+                    className={`flex items-center justify-between gap-3 ${
+                      idx > 0 ? "pt-1 border-t border-slate-200/70" : ""
                     }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-200/70">
-                <div>
-                  <span className="text-[11.5px] font-semibold text-slate-800 block">
-                    Available for Enquiries
-                  </span>
-                  <span className="text-[10.5px] text-slate-500">
-                    Show as active and accepting new buyer enquiries.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onChange("isAvailable", !form.isAvailable)}
-                  aria-label="Toggle available for enquiries"
-                  className={`w-10 h-5 flex items-center rounded-full p-0.5 cursor-pointer transition-colors shrink-0 ${
-                    form.isAvailable ? "bg-emerald-600" : "bg-slate-300"
-                  }`}
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-xs transform transition-transform ${
-                      form.isAvailable ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  />
-                </button>
-              </div>
+                  >
+                    <div>
+                      <span className="text-[11.5px] font-semibold text-slate-800 block">
+                        {toggle.title}
+                      </span>
+                      <span className="text-[10.5px] text-slate-500">{toggle.desc}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onChange(toggle.key, !enabled)}
+                      aria-label={toggle.ariaLabel}
+                      className={`w-10 h-5 flex items-center rounded-full p-0.5 cursor-pointer transition-colors shrink-0 ${
+                        enabled ? toggle.activeClass : "bg-slate-300"
+                      }`}
+                    >
+                      <div
+                        className={`bg-white w-4 h-4 rounded-full shadow-xs transform transition-transform ${
+                          enabled ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Languages */}

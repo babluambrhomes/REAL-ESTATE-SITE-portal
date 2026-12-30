@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   Compass,
   Download,
-  Edit3,
   Eye,
   FileText,
   Heart,
@@ -202,7 +201,6 @@ export function PropertyPreviewView() {
         primaryVariantId: primaryVariant?.id,
         brochureUrl: primaryVariant?.brochure ?? null,
         floorPlan: primaryVariant?.floorPlans?.[0] ?? null,
-        canEdit: true,
       };
     }
 
@@ -232,7 +230,6 @@ export function PropertyPreviewView() {
         primaryVariantId: undefined,
         brochureUrl: null,
         floorPlan: null,
-        canEdit: true,
       };
     }
 
@@ -267,7 +264,6 @@ export function PropertyPreviewView() {
         primaryVariantId: undefined,
         brochureUrl: null,
         floorPlan: null,
-        canEdit: false,
       };
     }
 
@@ -392,10 +388,72 @@ export function PropertyPreviewView() {
       ? form.longitude
       : cityCoords.lng;
 
-  const editHref = `${propertiesBaseHref}/add-new?edit=${encodeURIComponent(resolved.propertyId)}`;
   const healthHref = `${propertiesBaseHref}/health-score/${encodeURIComponent(
     resolved.slug || displayTitle
   )}`;
+
+  const quickSpecs = [
+    {
+      label: "Built-up Area",
+      value: form.builtUpArea ? `${form.builtUpArea} ${unitLabel}` : "—",
+      icon: Maximize2,
+      visible: true,
+    },
+    {
+      label: "Configuration",
+      value: form.bhk,
+      icon: BedDouble,
+      visible: isResidential,
+    },
+    {
+      label: "Bathrooms",
+      value: `${form.floorPlanCounts.Bathrooms ?? 1} Baths${
+        (form.floorPlanCounts.Balconies ?? 0) > 0
+          ? ` • ${form.floorPlanCounts.Balconies} Bal`
+          : ""
+      }`,
+      icon: Bath,
+      visible: !isPlot,
+    },
+    {
+      label: "Floor",
+      value: `${form.floorNumber} of ${form.totalFloor}`,
+      icon: Layers,
+      visible: !isPlot,
+    },
+    {
+      label: "Furnishing",
+      value: form.furnishType,
+      icon: Building2,
+      visible: !isPlot,
+    },
+    {
+      label: "Facing",
+      value: form.facing,
+      icon: Compass,
+      visible: true,
+    },
+  ].filter((spec) => spec.visible);
+
+  const pricingCards = [
+    {
+      label: isSell ? "Offer Price" : "Monthly Rent",
+      value: formatPriceInr(activePriceNum),
+      emphasize: true,
+    },
+    {
+      label: "Maintenance",
+      value: form.maintenanceCharges ? `₹ ${form.maintenanceCharges}` : "—",
+    },
+    {
+      label: "Booking Amount",
+      value: form.bookingAmount ? `₹ ${form.bookingAmount}` : "—",
+    },
+    {
+      label: "Other Charges",
+      value: form.otherCharges ? `₹ ${form.otherCharges}` : "—",
+    },
+  ];
 
   return (
     <div className="space-y-5 font-jakarta pb-14 antialiased">
@@ -459,17 +517,6 @@ export function PropertyPreviewView() {
               <span>Mobile</span>
             </button>
           </div>
-
-          {resolved.canEdit && (
-            <button
-              type="button"
-              onClick={() => router.push(editHref)}
-              className="px-4 py-2 rounded-xl bg-[#EAF2FF] border border-[#BFDBFE] hover:bg-blue-100 text-[#1865F2] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Edit3 size={13} />
-              <span>Edit Listing</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -634,78 +681,31 @@ export function PropertyPreviewView() {
             </div>
           </div>
 
-          {/* Quick Specs Strip */}
+          {/* Quick Specs Strip (Loop Driven) */}
           <div
             className={`grid gap-3 pt-4 border-t border-slate-100 ${
               isMobilePreview ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
             }`}
           >
-            <div className="rounded-xl bg-slate-50/80 border border-slate-100 p-3 flex items-center gap-2.5">
-              <Maximize2 size={16} className="text-[#1865F2] shrink-0" />
-              <div className="min-w-0">
-                <span className="block text-[10px] text-slate-400 font-semibold">Built-up Area</span>
-                <span className="block text-xs font-bold text-[#0B132B] truncate">
-                  {form.builtUpArea ? `${form.builtUpArea} ${unitLabel}` : "—"}
-                </span>
-              </div>
-            </div>
-
-            {isResidential && (
-              <div className="rounded-xl bg-slate-50/80 border border-slate-100 p-3 flex items-center gap-2.5">
-                <BedDouble size={16} className="text-[#1865F2] shrink-0" />
-                <div className="min-w-0">
-                  <span className="block text-[10px] text-slate-400 font-semibold">Configuration</span>
-                  <span className="block text-xs font-bold text-[#0B132B] truncate">{form.bhk}</span>
+            {quickSpecs.map((spec) => {
+              const Icon = spec.icon;
+              return (
+                <div
+                  key={spec.label}
+                  className="rounded-xl bg-slate-50/80 border border-slate-100 p-3 flex items-center gap-2.5"
+                >
+                  <Icon size={16} className="text-[#1865F2] shrink-0" />
+                  <div className="min-w-0">
+                    <span className="block text-[10px] text-slate-400 font-semibold">
+                      {spec.label}
+                    </span>
+                    <span className="block text-xs font-bold text-[#0B132B] truncate">
+                      {spec.value}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            )}
-
-            {!isPlot && (
-              <div className="rounded-xl bg-slate-50/80 border border-slate-100 p-3 flex items-center gap-2.5">
-                <Bath size={16} className="text-[#1865F2] shrink-0" />
-                <div className="min-w-0">
-                  <span className="block text-[10px] text-slate-400 font-semibold">Bathrooms</span>
-                  <span className="block text-xs font-bold text-[#0B132B] truncate">
-                    {form.floorPlanCounts.Bathrooms ?? 1} Baths
-                    {(form.floorPlanCounts.Balconies ?? 0) > 0
-                      ? ` • ${form.floorPlanCounts.Balconies} Bal`
-                      : ""}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {!isPlot && (
-              <div className="rounded-xl bg-slate-50/80 border border-slate-100 p-3 flex items-center gap-2.5">
-                <Layers size={16} className="text-[#1865F2] shrink-0" />
-                <div className="min-w-0">
-                  <span className="block text-[10px] text-slate-400 font-semibold">Floor</span>
-                  <span className="block text-xs font-bold text-[#0B132B] truncate">
-                    {form.floorNumber} of {form.totalFloor}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {!isPlot && (
-              <div className="rounded-xl bg-slate-50/80 border border-slate-100 p-3 flex items-center gap-2.5">
-                <Building2 size={16} className="text-[#1865F2] shrink-0" />
-                <div className="min-w-0">
-                  <span className="block text-[10px] text-slate-400 font-semibold">Furnishing</span>
-                  <span className="block text-xs font-bold text-[#0B132B] truncate">
-                    {form.furnishType}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="rounded-xl bg-slate-50/80 border border-slate-100 p-3 flex items-center gap-2.5">
-              <Compass size={16} className="text-[#1865F2] shrink-0" />
-              <div className="min-w-0">
-                <span className="block text-[10px] text-slate-400 font-semibold">Facing</span>
-                <span className="block text-xs font-bold text-[#0B132B] truncate">{form.facing}</span>
-              </div>
-            </div>
+              );
+            })}
           </div>
         </div>
 
@@ -753,32 +753,23 @@ export function PropertyPreviewView() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                  <span className="block text-[10px] text-slate-400 font-semibold">
-                    {isSell ? "Offer Price" : "Monthly Rent"}
-                  </span>
-                  <span className="block text-xs font-extrabold text-[#0B132B] mt-0.5">
-                    {formatPriceInr(activePriceNum)}
-                  </span>
-                </div>
-                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                  <span className="block text-[10px] text-slate-400 font-semibold">Maintenance</span>
-                  <span className="block text-xs font-bold text-[#0B132B] mt-0.5">
-                    {form.maintenanceCharges ? `₹ ${form.maintenanceCharges}` : "—"}
-                  </span>
-                </div>
-                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                  <span className="block text-[10px] text-slate-400 font-semibold">Booking Amount</span>
-                  <span className="block text-xs font-bold text-[#0B132B] mt-0.5">
-                    {form.bookingAmount ? `₹ ${form.bookingAmount}` : "—"}
-                  </span>
-                </div>
-                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                  <span className="block text-[10px] text-slate-400 font-semibold">Other Charges</span>
-                  <span className="block text-xs font-bold text-[#0B132B] mt-0.5">
-                    {form.otherCharges ? `₹ ${form.otherCharges}` : "—"}
-                  </span>
-                </div>
+                {pricingCards.map((card) => (
+                  <div
+                    key={card.label}
+                    className="rounded-xl border border-slate-100 bg-slate-50/70 p-3"
+                  >
+                    <span className="block text-[10px] text-slate-400 font-semibold">
+                      {card.label}
+                    </span>
+                    <span
+                      className={`block text-xs mt-0.5 ${
+                        card.emphasize ? "font-extrabold text-[#0B132B]" : "font-bold text-[#0B132B]"
+                      }`}
+                    >
+                      {card.value}
+                    </span>
+                  </div>
+                ))}
               </div>
 
               {form.priceJustification && (
@@ -1004,16 +995,6 @@ export function PropertyPreviewView() {
                   <Activity size={14} className="text-[#1865F2]" />
                   <span>Check Health Score</span>
                 </button>
-                {resolved.canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => router.push(editHref)}
-                    className="w-full px-4 py-2 rounded-xl bg-[#EAF2FF] hover:bg-blue-100 text-xs font-bold text-[#1865F2] flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Edit3 size={14} />
-                    <span>Update Listing Details</span>
-                  </button>
-                )}
               </div>
             </div>
           </div>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { X, Calendar, Clock, MapPin, MessageCircle } from "lucide-react";
+import { X, Calendar, MapPin, MessageCircle } from "lucide-react";
+import { DynamicFieldGrid, type DynamicFieldConfig } from "@/components/ui/DynamicFieldGrid";
 import { validateWithToast } from "@/helpers";
 import { scheduleSiteVisitSchema } from "./crm.schema";
 
@@ -81,109 +82,72 @@ export const ScheduleSiteVisitModal = ({
           Visit Details
         </div>
 
-        {/* Visit Details Fields */}
+        {/* Visit Details Fields (Loop Driven) */}
         <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11.5px] font-semibold text-[#0B132B] mb-1">
-                Date<span className="text-rose-500">*</span>
-              </label>
-              <div className="relative flex items-center">
-                <Calendar size={13} className="absolute left-3 text-slate-500 pointer-events-none" />
-                <input
-                  type="date"
-                  min={today}
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-full h-9 pl-8 pr-2.5 rounded-lg border border-slate-200 text-[11.5px] text-slate-800 bg-white focus:outline-none focus:border-[#1865F2]"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11.5px] font-semibold text-[#0B132B] mb-1">
-                Time slot<span className="text-rose-500">*</span>
-              </label>
-              <div className="relative flex items-center">
-                <Clock size={13} className="absolute left-3 text-slate-500 pointer-events-none" />
-                <select
-                  value={timeSlot}
-                  onChange={(e) => setTimeSlot(e.target.value)}
-                  className="w-full h-9 pl-8 pr-2.5 rounded-lg border border-slate-200 text-[11.5px] text-slate-800 bg-white focus:outline-none focus:border-[#1865F2]"
-                >
-                  <option>10:00 AM - 11:00 AM</option>
-                  <option>11:00 AM - 12:00 PM</option>
-                  <option>2:00 PM - 3:00 PM</option>
-                  <option>3:00 PM - 4:00 PM</option>
-                  <option>4:00 PM - 5:00 PM</option>
-                  <option>5:00 PM - 6:00 PM</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11.5px] font-semibold text-[#0B132B] mb-1">
-                Visit Type<span className="text-rose-500">*</span>
-              </label>
-              <div className="relative flex items-center">
-                <MapPin size={13} className="absolute left-3 text-slate-500 pointer-events-none" />
-                <select
-                  value={visitType}
-                  onChange={(e) => setVisitType(e.target.value)}
-                  className="w-full h-9 pl-8 pr-2.5 rounded-lg border border-slate-200 text-[11.5px] text-slate-800 bg-white focus:outline-none focus:border-[#1865F2]"
-                >
-                  <option>Site visit</option>
-                  <option>Virtual visit</option>
-                  <option>Office meeting</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11.5px] font-semibold text-[#0B132B] mb-1">
-                Duration<span className="text-rose-500">*</span>
-              </label>
-              <div className="relative flex items-center">
-                <Clock size={13} className="absolute left-3 text-slate-500 pointer-events-none" />
-                <select
-                  value={duration}
-                  onChange={(e) => setDuration(e.target.value)}
-                  className="w-full h-9 pl-8 pr-2.5 rounded-lg border border-slate-200 text-[11.5px] text-slate-800 bg-white focus:outline-none focus:border-[#1865F2]"
-                >
-                  <option>30 Minutes</option>
-                  <option>45 Minutes</option>
-                  <option>1 Hour</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11.5px] font-semibold text-[#0B132B] mb-1">
-              Meeting Point / Address<span className="text-rose-500">*</span>
-            </label>
-            <div className="relative flex items-center">
-              <input
-                type="text"
-                value={meetingPoint}
-                onChange={(e) => setMeetingPoint(e.target.value)}
-                placeholder="Tower A, NBCC Aspire Silicon City, Sector 76, Noida"
-                className="w-full h-9 px-3 pr-8 rounded-lg border border-slate-200 text-[11.5px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2]"
-              />
-              {meetingPoint && (
-                <button
-                  type="button"
-                  onClick={() => setMeetingPoint("")}
-                  aria-label="Clear address"
-                  className="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-          </div>
+          <DynamicFieldGrid
+            fields={
+              [
+                {
+                  key: "date",
+                  label: "Date",
+                  type: "date",
+                  required: true,
+                  min: today,
+                  icon: Calendar,
+                },
+                {
+                  key: "timeSlot",
+                  label: "Time slot",
+                  type: "select",
+                  required: true,
+                  options: [
+                    "10:00 AM - 11:00 AM",
+                    "11:00 AM - 12:00 PM",
+                    "2:00 PM - 3:00 PM",
+                    "3:00 PM - 4:00 PM",
+                    "4:00 PM - 5:00 PM",
+                    "5:00 PM - 6:00 PM",
+                  ],
+                },
+                {
+                  key: "visitType",
+                  label: "Visit Type",
+                  type: "select",
+                  required: true,
+                  options: ["Site visit", "Virtual visit", "Office meeting"],
+                },
+                {
+                  key: "duration",
+                  label: "Duration",
+                  type: "select",
+                  required: true,
+                  options: ["30 Minutes", "45 Minutes", "1 Hour"],
+                },
+                {
+                  key: "meetingPoint",
+                  label: "Meeting Point / Address",
+                  type: "text",
+                  required: true,
+                  placeholder: "Tower A, NBCC Aspire Silicon City, Sector 76, Noida",
+                  icon: MapPin,
+                  colSpanClass: "sm:col-span-2",
+                },
+              ] satisfies DynamicFieldConfig<
+                "date" | "timeSlot" | "visitType" | "duration" | "meetingPoint"
+              >[]
+            }
+            values={{ date, timeSlot, visitType, duration, meetingPoint }}
+            onChange={(key, val) => {
+              if (key === "date") setDate(val);
+              else if (key === "timeSlot") setTimeSlot(val);
+              else if (key === "visitType") setVisitType(val);
+              else if (key === "duration") setDuration(val);
+              else setMeetingPoint(val);
+            }}
+            gridClassName="grid grid-cols-1 sm:grid-cols-2 gap-3"
+            variant="compact"
+            labelClassName="block text-[11.5px] font-semibold text-[#0B132B] mb-1"
+          />
         </div>
 
         {/* Notifications */}

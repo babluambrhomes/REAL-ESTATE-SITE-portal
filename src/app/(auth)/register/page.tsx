@@ -238,85 +238,75 @@ export default function RegisterForm() {
               onSubmit={emailForm.handleSubmit(onEmailRegister)}
               className="mt-6 space-y-2"
             >
-              <div className="">
-                <label
-                  htmlFor="firstName"
-                  className="text-sm font-medium text-gray-900"
-                >
-                  Name
-                </label>
-                <div className="relative">
-                  <input
-                    id="firstName"
-                    placeholder="Rahul"
-                    className={`${inputBase} `}
-                    {...emailForm.register("firstName")}
-                  />
-                </div>
-                {emailForm.formState.errors.firstName?.message && (
-                  <p className="text-sm text-red-600">
-                    {emailForm.formState.errors.firstName?.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium text-gray-900">
-                  Email
-                </label>
-                <input
-                  id="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  className={inputBase}
-                  {...emailForm.register("email")}
-                />
-                {emailForm.formState.errors.email?.message && (
-                  <p className="text-sm text-red-600">
-                    {emailForm.formState.errors.email?.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex justify-between items-end ">
-                  <label
-                  htmlFor="password"
-                  className="text-sm font-medium text-gray-900"
-                >
-                  Password
-                </label>
-                <span className="text-[10px] text-primary">8+ chars, Aa, 1, & @</span>
-                </div>
-                <div className="relative">
-                  <input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="At least 6 characters"
-                    autoComplete="new-password"
-                    className={`${inputBase} pr-10`}
-                    {...emailForm.register("password")}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((s) => !s)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-                {emailForm.formState.errors.password?.message && (
-                  <p className="text-sm text-red-600">
-                    {emailForm.formState.errors.password?.message}
-                  </p>
-                )}
-              </div>
+              {(
+                [
+                  {
+                    name: "firstName",
+                    label: "Name",
+                    type: "text",
+                    placeholder: "Rahul",
+                    autoComplete: "given-name",
+                  },
+                  {
+                    name: "email",
+                    label: "Email",
+                    type: "email",
+                    placeholder: "you@example.com",
+                    autoComplete: "email",
+                  },
+                  {
+                    name: "password",
+                    label: "Password",
+                    type: "password",
+                    placeholder: "At least 6 characters",
+                    autoComplete: "new-password",
+                    hint: "8+ chars, Aa, 1, & @",
+                  },
+                ] as const
+              ).map((field) => {
+                const isPwd = field.type === "password";
+                const errorMsg = emailForm.formState.errors[field.name]?.message;
+                return (
+                  <div key={field.name} className="space-y-1">
+                    <div className="flex justify-between items-end">
+                      <label
+                        htmlFor={field.name}
+                        className="text-sm font-medium text-gray-900"
+                      >
+                        {field.label}
+                      </label>
+                      {"hint" in field && field.hint && (
+                        <span className="text-[10px] text-primary">{field.hint}</span>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <input
+                        id={field.name}
+                        type={isPwd ? (showPassword ? "text" : "password") : field.type}
+                        placeholder={field.placeholder}
+                        autoComplete={field.autoComplete}
+                        className={isPwd ? `${inputBase} pr-10` : inputBase}
+                        {...emailForm.register(field.name)}
+                      />
+                      {isPwd && (
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((s) => !s)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                        >
+                          {showPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    {errorMsg && <p className="text-sm text-red-600">{errorMsg}</p>}
+                  </div>
+                );
+              })}
 
               <PrimaryButton
                 pending={registerMutation.isPending}

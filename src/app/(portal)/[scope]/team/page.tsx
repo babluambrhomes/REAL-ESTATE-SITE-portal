@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Can } from "@/guards/Can";
+import { DynamicFieldGrid, type DynamicFieldConfig } from "@/components/ui/DynamicFieldGrid";
 import { getApiErrorMessage, validateWithToast } from "@/helpers";
 import { usePermissions } from "@/helpers/usePermissions";
 import { organizationApi, type OrganizationDetail } from "@/modules/organization/organization.api";
@@ -905,43 +906,45 @@ function TeamManagementContent() {
               </button>
             </div>
             <form onSubmit={handleInvite} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Email Address *
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="member@company.com"
-                  required
-                  className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs focus:outline-none focus:border-[#1865F2]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Role *</label>
-                {roles.length > 0 ? (
-                  <select
-                    value={roleId || roles[0]?.id || ""}
-                    onChange={(e) => setRoleId(e.target.value)}
-                    className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs bg-white focus:outline-none focus:border-[#1865F2]"
-                  >
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.roleName || r.name || r.id}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    value={roleId}
-                    onChange={(e) => setRoleId(e.target.value)}
-                    placeholder="Role ID"
-                    className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs"
-                  />
-                )}
-              </div>
+              <DynamicFieldGrid
+                fields={
+                  [
+                    {
+                      key: "email",
+                      label: "Email Address",
+                      type: "email",
+                      required: true,
+                      placeholder: "member@company.com",
+                    },
+                    roles.length > 0
+                      ? {
+                          key: "roleId",
+                          label: "Role",
+                          type: "select",
+                          required: true,
+                          options: roles.map((r) => ({
+                            label: r.roleName || r.name || r.id,
+                            value: r.id,
+                          })),
+                        }
+                      : {
+                          key: "roleId",
+                          label: "Role",
+                          type: "text",
+                          required: true,
+                          placeholder: "Role ID",
+                        },
+                  ] satisfies DynamicFieldConfig<"email" | "roleId">[]
+                }
+                values={{ email, roleId: roleId || roles[0]?.id || "" }}
+                onChange={(key, val) => {
+                  if (key === "email") setEmail(val);
+                  else setRoleId(val);
+                }}
+                gridClassName="space-y-3.5"
+                variant="compact"
+                labelClassName="block text-xs font-semibold text-slate-700 mb-1"
+              />
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1023,59 +1026,55 @@ function TeamManagementContent() {
               </button>
             </div>
             <form onSubmit={handleSaveOrg} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Organization Name *
-                </label>
-                <input
-                  type="text"
-                  value={orgName}
-                  onChange={(e) => setOrgName(e.target.value)}
-                  required
-                  className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Description
-                </label>
-                <textarea
-                  rows={3}
-                  value={orgDesc}
-                  onChange={(e) => setOrgDesc(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 p-3 text-xs"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Website</label>
-                  <input
-                    type="text"
-                    value={orgWebsite}
-                    onChange={(e) => setOrgWebsite(e.target.value)}
-                    placeholder="https://..."
-                    className="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">GST Number</label>
-                  <input
-                    type="text"
-                    value={orgGst}
-                    onChange={(e) => setOrgGst(e.target.value)}
-                    className="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Reg Number</label>
-                  <input
-                    type="text"
-                    value={orgRegNo}
-                    onChange={(e) => setOrgRegNo(e.target.value)}
-                    className="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs"
-                  />
-                </div>
-              </div>
+              <DynamicFieldGrid
+                fields={
+                  [
+                    {
+                      key: "orgName",
+                      label: "Organization Name",
+                      type: "text",
+                      required: true,
+                      colSpanClass: "sm:col-span-3",
+                    },
+                    {
+                      key: "orgDesc",
+                      label: "Description",
+                      type: "textarea",
+                      rows: 3,
+                      colSpanClass: "sm:col-span-3",
+                    },
+                    {
+                      key: "orgWebsite",
+                      label: "Website",
+                      type: "text",
+                      placeholder: "https://...",
+                    },
+                    {
+                      key: "orgGst",
+                      label: "GST Number",
+                      type: "text",
+                    },
+                    {
+                      key: "orgRegNo",
+                      label: "Reg Number",
+                      type: "text",
+                    },
+                  ] satisfies DynamicFieldConfig<
+                    "orgName" | "orgDesc" | "orgWebsite" | "orgGst" | "orgRegNo"
+                  >[]
+                }
+                values={{ orgName, orgDesc, orgWebsite, orgGst, orgRegNo }}
+                onChange={(key, val) => {
+                  if (key === "orgName") setOrgName(val);
+                  else if (key === "orgDesc") setOrgDesc(val);
+                  else if (key === "orgWebsite") setOrgWebsite(val);
+                  else if (key === "orgGst") setOrgGst(val);
+                  else setOrgRegNo(val);
+                }}
+                gridClassName="grid grid-cols-1 sm:grid-cols-3 gap-3"
+                variant="compact"
+                labelClassName="block text-xs font-semibold text-slate-700 mb-1"
+              />
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"

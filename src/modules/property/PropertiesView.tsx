@@ -14,7 +14,6 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { PreviewAsSellerModal } from "@/modules/property/PreviewAsSellerModal";
 import { getScopedPortalPath } from "@/helpers/accessControl";
 import { usePermissions } from "@/helpers/usePermissions";
 import { MyPropertiesTab } from "./MyPropertiesTab";
@@ -75,8 +74,6 @@ export const PortalProperties = ({
     onSelectLead ?? ((leadId: string) => router.push(`${crmBaseHref}/${leadId}`));
 
   const [selectedNavTab, setSelectedNavTab] = useState<string | null>(null);
-  const [previewModalOpen, setPreviewModalOpen] = useState(false);
-  const [previewProperty, setPreviewProperty] = useState<PropertyListItem | null>(null);
 
   const isTabAllowed = (tabId: string) => {
     if (tabId === "leads") return can("lead.read");
@@ -88,8 +85,8 @@ export const PortalProperties = ({
   const activeNavTab = isTabAllowed(candidateTab) ? candidateTab : "my-properties";
 
   const handleOpenPreview = (prop: PropertyListItem) => {
-    setPreviewProperty(prop);
-    setPreviewModalOpen(true);
+    const routeKey = prop.slug || prop.id;
+    router.push(`${propertiesBaseHref}/preview/${encodeURIComponent(routeKey)}`);
   };
 
   return (
@@ -149,32 +146,6 @@ export const PortalProperties = ({
       {activeNavTab === "market-outlook" && <MarketOutlookTab />}
 
       {activeNavTab === "site-visits" && <PropertiesSiteVisitsTab />}
-
-      <PreviewAsSellerModal
-        isOpen={previewModalOpen}
-        onClose={() => setPreviewModalOpen(false)}
-        onOpenPreview={(mode) => {
-          if (!previewProperty?.id) return;
-          setPreviewModalOpen(false);
-          const routeKey = previewProperty.slug || previewProperty.id;
-          const modeQuery = mode === "mobile" ? "?mode=mobile" : "";
-          router.push(`${propertiesBaseHref}/preview/${encodeURIComponent(routeKey)}${modeQuery}`);
-        }}
-        property={
-          previewProperty
-            ? {
-                title: previewProperty.title,
-                specs: previewProperty.subtitle,
-                price: previewProperty.price,
-                views: `${previewProperty.views} Views`,
-                leads: Number(previewProperty.leads) || 0,
-                visits: 0,
-                image: previewProperty.image,
-                status: previewProperty.status,
-              }
-            : undefined
-        }
-      />
     </div>
   );
 };

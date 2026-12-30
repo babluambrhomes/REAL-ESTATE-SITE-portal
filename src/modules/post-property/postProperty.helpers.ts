@@ -396,12 +396,20 @@ const EXTRA_DETAIL_INT_KEYS = new Set([
   "minimumStayMonths",
 ]);
 
+const TRANSACTION_ONLY_EXTRA_KEYS = new Set([
+  "rentPerSqft",
+  "lockInPeriodMonths",
+  "noticePeriodDays",
+  "maintenanceIncluded",
+]);
+
 function buildSanitizedExtraDetails(
   extra?: Record<string, string | number | boolean>
 ): Record<string, string | number | boolean> {
   if (!extra) return {};
   const result: Record<string, string | number | boolean> = {};
   Object.entries(extra).forEach(([key, rawVal]) => {
+    if (TRANSACTION_ONLY_EXTRA_KEYS.has(key)) return;
     if (rawVal === undefined || rawVal === null) return;
     if (typeof rawVal === "boolean") {
       result[key] = rawVal;
@@ -511,15 +519,35 @@ function buildSanitizedExtraDetails(
             ...(form.towerBlock.trim() ? { towerName: form.towerBlock.trim().slice(0, 200) } : {}),
           }),
     ...(resolvedTxType === "RENT"
-      ? {
-          rentDetails: {
-            monthlyRent: cleanPrice,
-            ...(cleanSecurity > 0 ? { securityDeposit: cleanSecurity } : {}),
-            ...(cleanMaintenance > 0 ? { maintenanceCharges: cleanMaintenance } : {}),
-            ...(cleanBooking > 0 ? { bookingAmount: cleanBooking } : {}),
-            isNegotiable,
-          },
-        }
+      ? (() => {
+          const rentPerSqft = Number(form.extraDetails?.rentPerSqft ?? 0);
+          const lockInPeriodMonths = parseInt(
+            String(form.extraDetails?.lockInPeriodMonths ?? ""),
+            10
+          );
+          const noticePeriodDays = parseInt(
+            String(form.extraDetails?.noticePeriodDays ?? ""),
+            10
+          );
+          const maintenanceIncluded = form.extraDetails?.maintenanceIncluded;
+          return {
+            rentDetails: {
+              monthlyRent: cleanPrice,
+              ...(Number.isFinite(rentPerSqft) && rentPerSqft > 0 ? { rentPerSqft } : {}),
+              ...(cleanSecurity > 0 ? { securityDeposit: cleanSecurity } : {}),
+              ...(cleanMaintenance > 0 ? { maintenanceCharges: cleanMaintenance } : {}),
+              ...(typeof maintenanceIncluded === "boolean" ? { maintenanceIncluded } : {}),
+              ...(!Number.isNaN(lockInPeriodMonths) && lockInPeriodMonths >= 0
+                ? { lockInPeriodMonths }
+                : {}),
+              ...(!Number.isNaN(noticePeriodDays) && noticePeriodDays >= 0
+                ? { noticePeriodDays }
+                : {}),
+              ...(cleanBooking > 0 ? { bookingAmount: cleanBooking } : {}),
+              isNegotiable,
+            },
+          };
+        })()
       : resolvedTxType === "LEASE"
         ? {
             leaseDetails: {

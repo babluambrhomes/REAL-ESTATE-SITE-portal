@@ -60,6 +60,7 @@ export interface ListingFormField {
   required?: boolean;
   options?: string[];
   placeholder?: string;
+  class?: string;
   [extra: string]: unknown;
 }
 

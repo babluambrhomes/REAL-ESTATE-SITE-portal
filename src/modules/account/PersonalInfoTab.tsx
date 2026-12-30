@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { Calendar, Camera, ChevronDown, FileText, Mail, MapPin, Phone, Trash2, Upload, User } from "lucide-react";
+import { Calendar, Camera, FileText, Mail, MapPin, Phone, Trash2, Upload, User } from "lucide-react";
+import { DynamicFieldGrid, type DynamicFieldConfig } from "@/components/ui/DynamicFieldGrid";
 import {
   DEFAULT_AVATAR_URL,
   STATE_OPTIONS,
@@ -9,6 +10,48 @@ import {
   resolveSafeAccountImage,
   type AccountProfileForm,
 } from "./account.helpers";
+
+type PersonalFieldKey = keyof Pick<
+  AccountProfileForm,
+  | "fullName"
+  | "mobileNumber"
+  | "emailAddress"
+  | "altContact"
+  | "gender"
+  | "dateOfBirth"
+  | "addressLine1"
+  | "addressLine2"
+  | "city"
+  | "stateName"
+  | "pincode"
+>;
+
+const PERSONAL_BASIC_FIELDS: readonly DynamicFieldConfig<PersonalFieldKey>[] = [
+  { key: "fullName", label: "Full Name", type: "text", required: true, placeholder: "Enter your full name", icon: User },
+  { key: "mobileNumber", label: "Mobile Number", type: "text", required: true, placeholder: "+91 98XXXXXXXX", icon: Phone },
+  { key: "emailAddress", label: "Email Address", type: "email", required: true, placeholder: "you@example.com", icon: Mail },
+  { key: "altContact", label: "Alternative Contact", type: "text", placeholder: "Optional backup number", icon: Phone },
+  {
+    key: "gender",
+    label: "Gender",
+    type: "select",
+    emptyOption: "Select gender",
+    options: [
+      { label: "Male", value: "MALE" },
+      { label: "Female", value: "FEMALE" },
+      { label: "Other", value: "OTHER" },
+    ],
+  },
+  { key: "dateOfBirth", label: "Date of Birth", type: "date", icon: Calendar },
+];
+
+const PERSONAL_ADDRESS_FIELDS: readonly DynamicFieldConfig<PersonalFieldKey>[] = [
+  { key: "addressLine1", label: "Address Line 1", type: "text", placeholder: "House / Flat no., building", icon: MapPin, colSpanClass: "sm:col-span-3" },
+  { key: "addressLine2", label: "Address Line 2", type: "text", placeholder: "Sector, street, landmark", icon: MapPin, colSpanClass: "sm:col-span-3" },
+  { key: "city", label: "City", type: "text", placeholder: "e.g. Noida", colSpanClass: "sm:col-span-2" },
+  { key: "stateName", label: "State", type: "select", emptyOption: "Select state", options: STATE_OPTIONS, colSpanClass: "sm:col-span-2" },
+  { key: "pincode", label: "Pincode", type: "text", placeholder: "6-digit pincode", maxLength: 6, digitsOnly: true, colSpanClass: "sm:col-span-2" },
+];
 
 interface PersonalInfoTabProps {
   form: AccountProfileForm;
@@ -113,129 +156,13 @@ export function PersonalInfoTab({
               <p className="text-[11px] text-slate-400">Your personal identity and primary contact info.</p>
             </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
-                Full Name <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <User
-                  size={14}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
-                />
-                <input
-                  type="text"
-                  value={form.fullName}
-                  onChange={(e) => onChange("fullName", e.target.value)}
-                  placeholder="Enter your full name"
-                  className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white transition-colors"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
-                Mobile Number <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <Phone
-                  size={14}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
-                />
-                <input
-                  type="text"
-                  value={form.mobileNumber}
-                  onChange={(e) => onChange("mobileNumber", e.target.value)}
-                  placeholder="+91 98XXXXXXXX"
-                  className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white transition-colors"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
-                Email Address <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <Mail
-                  size={14}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
-                />
-                <input
-                  type="email"
-                  value={form.emailAddress}
-                  onChange={(e) => onChange("emailAddress", e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white transition-colors"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
-                Alternative Contact
-              </label>
-              <div className="relative">
-                <Phone
-                  size={14}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
-                />
-                <input
-                  type="text"
-                  value={form.altContact}
-                  onChange={(e) => onChange("altContact", e.target.value)}
-                  placeholder="Optional backup number"
-                  className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white transition-colors"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
-                Gender
-              </label>
-              <div className="relative">
-                <select
-                  value={form.gender}
-                  onChange={(e) =>
-                    onChange("gender", e.target.value as AccountProfileForm["gender"])
-                  }
-                  className="w-full h-11 px-3.5 pr-8 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white appearance-none cursor-pointer"
-                >
-                  <option value="">Select gender</option>
-                  <option value="MALE">Male</option>
-                  <option value="FEMALE">Female</option>
-                  <option value="OTHER">Other</option>
-                </select>
-                <ChevronDown
-                  size={13}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11.5px] font-bold text-slate-700 mb-1.5">
-                Date of Birth
-              </label>
-              <div className="relative">
-                <Calendar
-                  size={14}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
-                />
-                <input
-                  type="date"
-                  value={form.dateOfBirth}
-                  onChange={(e) => onChange("dateOfBirth", e.target.value)}
-                  className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white transition-colors"
-                />
-              </div>
-            </div>
-          </div>
+            <DynamicFieldGrid
+              fields={PERSONAL_BASIC_FIELDS}
+              values={form}
+              onChange={(key, value) =>
+                onChange(key, value as AccountProfileForm[typeof key])
+              }
+            />
           </div>
 
           <div className="pt-4 border-t border-slate-100 space-y-3">
@@ -244,102 +171,15 @@ export function PersonalInfoTab({
               <p className="text-[11px] text-slate-400">Used for your personal account verification records.</p>
             </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1.5">
-                  Address Line 1
-                </label>
-                <div className="relative">
-                  <MapPin
-                    size={14}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
-                  />
-                  <input
-                    type="text"
-                    value={form.addressLine1}
-                    onChange={(e) => onChange("addressLine1", e.target.value)}
-                    placeholder="House / Flat no., building"
-                    className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white transition-colors"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1.5">
-                  Address Line 2
-                </label>
-                <div className="relative">
-                  <MapPin
-                    size={14}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
-                  />
-                  <input
-                    type="text"
-                    value={form.addressLine2}
-                    onChange={(e) => onChange("addressLine2", e.target.value)}
-                    placeholder="Sector, street, landmark"
-                    className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white transition-colors"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1.5">
-                  City
-                </label>
-                <input
-                  type="text"
-                  value={form.city}
-                  onChange={(e) => onChange("city", e.target.value)}
-                  placeholder="e.g. Noida"
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1.5">
-                  State
-                </label>
-                <div className="relative">
-                  <select
-                    value={form.stateName}
-                    onChange={(e) => onChange("stateName", e.target.value)}
-                    className="w-full h-11 px-3.5 pr-8 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white appearance-none cursor-pointer"
-                  >
-                    <option value="">Select state</option>
-                    {form.stateName &&
-                      !STATE_OPTIONS.includes(form.stateName as (typeof STATE_OPTIONS)[number]) && (
-                        <option value={form.stateName}>{form.stateName}</option>
-                      )}
-                    {STATE_OPTIONS.map((stateOpt) => (
-                      <option key={stateOpt} value={stateOpt}>
-                        {stateOpt}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    size={13}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1.5">
-                  Pincode
-                </label>
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={form.pincode}
-                  onChange={(e) => onChange("pincode", e.target.value.replace(/\D/g, ""))}
-                  placeholder="6-digit pincode"
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
-                />
-              </div>
-            </div>
+            <DynamicFieldGrid
+              fields={PERSONAL_ADDRESS_FIELDS}
+              values={form}
+              onChange={(key, value) =>
+                onChange(key, value as AccountProfileForm[typeof key])
+              }
+              gridClassName="grid grid-cols-1 sm:grid-cols-6 gap-4"
+              labelClassName="block text-[11px] font-medium text-slate-600 mb-1.5"
+            />
           </div>
         </form>
       </div>

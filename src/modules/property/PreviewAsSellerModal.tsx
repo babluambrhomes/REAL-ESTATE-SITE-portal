@@ -100,8 +100,8 @@ export const PreviewAsSellerModal = ({
           <span className="block text-xs font-bold text-slate-800 mb-3">
             Choose Preview Mode
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* 1. Property Detail Page (Selected) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* 1. Desktop View */}
             <div
               onClick={() => setSelectedMode("desktop")}
               className={`p-4 rounded-xl border-2 transition-all cursor-pointer relative flex flex-col justify-between min-h-[120px] ${
@@ -125,21 +125,14 @@ export const PreviewAsSellerModal = ({
                 </div>
               </div>
               <div>
-                <h5 className="text-xs font-bold text-[#0B132B]">Property Detail Page</h5>
+                <h5 className="text-xs font-bold text-[#0B132B]">Desktop View</h5>
                 <p className="text-[10px] text-slate-500 mt-0.5 leading-tight">
                   View the full property page as buyers see it.
                 </p>
               </div>
             </div>
 
-            {/* 2. Empty / Secondary slot */}
-            <div
-              className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 flex flex-col items-center justify-center text-center opacity-60"
-            >
-              <span className="text-[11px] font-medium text-slate-400">Desktop View</span>
-            </div>
-
-            {/* 3. Mobile View */}
+            {/* 2. Mobile View */}
             <div
               onClick={() => setSelectedMode("mobile")}
               className={`p-4 rounded-xl border-2 transition-all cursor-pointer relative flex flex-col justify-between min-h-[120px] ${

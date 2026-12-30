@@ -438,75 +438,95 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
             </div>
           )}
 
-          {/* Row 2: Tower/ Block | Pin Code * */}
+          {/* Row 2: Tower/ Block | Pin Code * (Loop Driven) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Tower/ Block
-              </label>
-              <div className="relative">
-                <Building2
-                  size={13}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
-                />
-                <input
-                  type="text"
-                  value={form.towerBlock}
-                  onChange={(e) => onChange("towerBlock", e.target.value)}
-                  placeholder="e.g. Tower A"
-                  className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-                />
+            {(
+              [
+                {
+                  key: "towerBlock",
+                  label: "Tower/ Block",
+                  placeholder: "e.g. Tower A",
+                  icon: "building",
+                },
+                {
+                  key: "pinCode",
+                  label: "Pin Code",
+                  required: true,
+                  placeholder: "6-digit pincode",
+                  maxLength: 6,
+                  digitsOnly: true,
+                  icon: "pin",
+                },
+              ] as const
+            ).map((field) => (
+              <div key={field.key}>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {field.label} {"required" in field && field.required && <span className="text-rose-500">*</span>}
+                </label>
+                <div className="relative">
+                  {field.icon === "building" ? (
+                    <Building2
+                      size={13}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                    />
+                  ) : (
+                    <MapPin
+                      size={13}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                    />
+                  )}
+                  <input
+                    type="text"
+                    maxLength={"maxLength" in field ? field.maxLength : undefined}
+                    value={form[field.key]}
+                    onChange={(e) =>
+                      onChange(
+                        field.key,
+                        "digitsOnly" in field && field.digitsOnly
+                          ? e.target.value.replace(/\D/g, "")
+                          : e.target.value
+                      )
+                    }
+                    placeholder={field.placeholder}
+                    className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
+                  />
+                </div>
               </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Pin Code <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <MapPin
-                  size={13}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
-                />
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={form.pinCode}
-                  onChange={(e) => onChange("pinCode", e.target.value.replace(/\D/g, ""))}
-                  placeholder="6-digit pincode"
-                  className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-                />
-              </div>
-            </div>
+            ))}
           </div>
 
-          {/* Row 3: State * | Full Address */}
+          {/* Row 3: State * | Full Address (Loop Driven) */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-5">
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                State <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={form.selectedState}
-                onChange={(e) => onChange("selectedState", e.target.value)}
-                placeholder="e.g. Uttar Pradesh"
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-              />
-            </div>
-
-            <div className="sm:col-span-7">
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Full Address
-              </label>
-              <input
-                type="text"
-                value={form.fullAddress}
-                onChange={(e) => onChange("fullAddress", e.target.value)}
-                placeholder="Sector 4, Gaur City, Noida Extension..."
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-              />
-            </div>
+            {(
+              [
+                {
+                  key: "selectedState",
+                  label: "State",
+                  required: true,
+                  placeholder: "e.g. Uttar Pradesh",
+                  colSpan: "sm:col-span-5",
+                },
+                {
+                  key: "fullAddress",
+                  label: "Full Address",
+                  placeholder: "Sector 4, Gaur City, Noida Extension...",
+                  colSpan: "sm:col-span-7",
+                },
+              ] as const
+            ).map((field) => (
+              <div key={field.key} className={field.colSpan}>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {field.label} {"required" in field && field.required && <span className="text-rose-500">*</span>}
+                </label>
+                <input
+                  type="text"
+                  value={form[field.key]}
+                  onChange={(e) => onChange(field.key, e.target.value)}
+                  placeholder={field.placeholder}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
+                />
+              </div>
+            ))}
           </div>
 
           {/* Row 4: Pin Your Property Callout Card */}
@@ -522,37 +542,43 @@ export function LocationStep({ form, onChange }: LocationStepProps) {
             </div>
           </div>
 
-          {/* Row 5: Longitude & Latitude Editable Coordinates (Sir's Figma Update) */}
+          {/* Row 5: Longitude & Latitude Editable Coordinates (Loop Driven) */}
           <div className="grid grid-cols-2 gap-3 pt-0.5">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Longitude
-              </label>
-              <input
-                type="number"
-                step="any"
-                value={lngDisplay}
-                onChange={(e) => handleLongitudeInput(e.target.value)}
-                onBlur={() => setLngDraft(null)}
-                placeholder="77.5040"
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Latitude
-              </label>
-              <input
-                type="number"
-                step="any"
-                value={latDisplay}
-                onChange={(e) => handleLatitudeInput(e.target.value)}
-                onBlur={() => setLatDraft(null)}
-                placeholder="28.4744"
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
-              />
-            </div>
+            {(
+              [
+                {
+                  id: "longitude",
+                  label: "Longitude",
+                  value: lngDisplay,
+                  placeholder: "77.5040",
+                  onChangeVal: handleLongitudeInput,
+                  onBlurClear: () => setLngDraft(null),
+                },
+                {
+                  id: "latitude",
+                  label: "Latitude",
+                  value: latDisplay,
+                  placeholder: "28.4744",
+                  onChangeVal: handleLatitudeInput,
+                  onBlurClear: () => setLatDraft(null),
+                },
+              ] as const
+            ).map((coord) => (
+              <div key={coord.id}>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {coord.label}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  value={coord.value}
+                  onChange={(e) => coord.onChangeVal(e.target.value)}
+                  onBlur={coord.onBlurClear}
+                  placeholder={coord.placeholder}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2] bg-white shadow-2xs"
+                />
+              </div>
+            ))}
           </div>
         </div>
       </div>

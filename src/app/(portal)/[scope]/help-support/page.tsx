@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { DynamicFieldGrid, type DynamicFieldConfig } from "@/components/ui/DynamicFieldGrid";
 import { getApiErrorMessage, validateWithToast } from "@/helpers";
 import { supportTicketSchema } from "@/modules/account/account.schema";
 import {
@@ -892,77 +893,54 @@ export default function HelpSupportPage() {
             </div>
 
             <form onSubmit={handleSubmitTicket} className="space-y-3.5">
-              <div>
-                <label className="block text-[12px] font-semibold text-[#0B132B] mb-1">
-                  Name
-                </label>
-                <input
-                  type="text"
-                  value={reqName}
-                  onChange={(e) => setReqName(e.target.value)}
-                  readOnly
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[12px] font-semibold text-[#0B132B] mb-1">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={reqEmail}
-                  onChange={(e) => setReqEmail(e.target.value)}
-                  readOnly
-                  placeholder="your@email.com"
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[12px] font-semibold text-[#0B132B] mb-1">
-                  Category
-                </label>
-                <select
-                  value={reqCategory}
-                  onChange={(e) => setReqCategory(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-[#0B132B] bg-white focus:outline-none focus:border-[#1865F2]"
-                >
-                  {HELP_TOPICS.map((topic) => (
-                    <option key={topic.id} value={topic.title}>
-                      {topic.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[12px] font-semibold text-[#0B132B] mb-1">
-                  Subject
-                </label>
-                <input
-                  type="text"
-                  value={reqSubject}
-                  onChange={(e) => setReqSubject(e.target.value)}
-                  required
-                  placeholder="e.g. Need help with lead enquiries"
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-[#0B132B] focus:outline-none focus:border-[#1865F2]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[12px] font-semibold text-[#0B132B] mb-1">
-                  Message
-                </label>
-                <textarea
-                  rows={4}
-                  value={reqMessage}
-                  onChange={(e) => setReqMessage(e.target.value)}
-                  required
-                  placeholder="Describe your issue or question (min 10 characters)..."
-                  className="w-full p-3 rounded-lg border border-slate-200 text-xs text-[#0B132B] focus:outline-none focus:border-[#1865F2] resize-none"
-                />
-              </div>
+              <DynamicFieldGrid
+                fields={
+                  [
+                    { key: "name", label: "Name", type: "text", readOnly: true },
+                    { key: "email", label: "Email", type: "email", placeholder: "your@email.com", readOnly: true },
+                    {
+                      key: "category",
+                      label: "Category",
+                      type: "select",
+                      options: HELP_TOPICS.map((topic) => topic.title),
+                    },
+                    {
+                      key: "subject",
+                      label: "Subject",
+                      type: "text",
+                      required: true,
+                      placeholder: "e.g. Need help with lead enquiries",
+                    },
+                    {
+                      key: "message",
+                      label: "Message",
+                      type: "textarea",
+                      rows: 4,
+                      required: true,
+                      placeholder: "Describe your issue or question (min 10 characters)...",
+                    },
+                  ] satisfies DynamicFieldConfig<
+                    "name" | "email" | "category" | "subject" | "message"
+                  >[]
+                }
+                values={{
+                  name: reqName,
+                  email: reqEmail,
+                  category: reqCategory,
+                  subject: reqSubject,
+                  message: reqMessage,
+                }}
+                onChange={(key, val) => {
+                  if (key === "name") setReqName(val);
+                  else if (key === "email") setReqEmail(val);
+                  else if (key === "category") setReqCategory(val);
+                  else if (key === "subject") setReqSubject(val);
+                  else setReqMessage(val);
+                }}
+                gridClassName="space-y-3.5"
+                variant="compact"
+                labelClassName="block text-[12px] font-semibold text-[#0B132B] mb-1"
+              />
 
               <div className="flex items-center justify-end gap-2.5 pt-1">
                 <button

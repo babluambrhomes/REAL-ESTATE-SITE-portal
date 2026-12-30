@@ -1,6 +1,7 @@
 "use client";
 
 import { TrendingUp } from "lucide-react";
+import { useListingFormSchemaContext } from "@/modules/property/property.hooks";
 import {
   AVAILABLE_FROM_OPTIONS,
   PREFERRED_TENANT_OPTIONS,
@@ -18,7 +19,26 @@ interface PriceStepProps {
   onChange: <K extends keyof PostPropertyFormState>(key: K, value: PostPropertyFormState[K]) => void;
 }
 
+type ChargeFieldKey = "bookingAmount" | "otherCharges";
+
+const ADDITIONAL_CHARGE_FIELDS: Array<{
+  key: ChargeFieldKey;
+  label: string;
+  placeholder: string;
+}> = [
+  { key: "bookingAmount", label: "Booking Amount", placeholder: "e.g. 50,000" },
+  { key: "otherCharges", label: "Other Charges", placeholder: "Enter amount (optional)" },
+];
+
+const TRANSACTION_EXTRA_KEYS = new Set([
+  "rentPerSqft",
+  "lockInPeriodMonths",
+  "noticePeriodDays",
+  "maintenanceIncluded",
+]);
+
 export function PriceStep({ form, onChange }: PriceStepProps) {
+  const formSchema = useListingFormSchemaContext();
   const txType = (form.transactionType || categoryToTransactionType(form.propertyCategory)).toUpperCase();
   const isSell = txType === "SALE";
   const isLease = txType === "LEASE";
@@ -27,6 +47,52 @@ export function PriceStep({ form, onChange }: PriceStepProps) {
     .map((item) => item.trim())
     .filter(Boolean)
     .join(", ");
+
+  const schemaTxFields = (formSchema?.fields ?? []).filter((field) =>
+    TRANSACTION_EXTRA_KEYS.has(field.key)
+  );
+
+  const saleMoneyFields: Array<{
+    key: "salesPrice" | "pricePerSqft" | "totalPrice";
+    label: string;
+    required?: boolean;
+    placeholder: string;
+  }> = [
+    { key: "salesPrice", label: "Listed / Asking Price", placeholder: "e.g. 1,45,00,000" },
+    { key: "pricePerSqft", label: "Price per sq.ft", placeholder: "Auto-calculated" },
+    { key: "totalPrice", label: "Total / Offer Price", required: true, placeholder: "e.g. 1,42,00,000" },
+  ];
+
+  const rentMoneyFields: Array<{
+    key: "monthlyRent" | "securityDeposit";
+    label: string;
+    required?: boolean;
+    placeholder: string;
+  }> = [
+    {
+      key: "monthlyRent",
+      label: isLease ? "Lease Amount" : "Monthly Rent",
+      required: true,
+      placeholder: "e.g. 35,000",
+    },
+    { key: "securityDeposit", label: "Security Deposit", placeholder: "e.g. 70,000" },
+  ];
+
+  const rentSelectFields: Array<{
+    key: "availableFrom" | "preferredTenant";
+    label: string;
+    options: readonly string[];
+  }> = [
+    { key: "availableFrom", label: "Available From", options: AVAILABLE_FROM_OPTIONS },
+    { key: "preferredTenant", label: "Preferred Tenant", options: PREFERRED_TENANT_OPTIONS },
+  ];
+
+  const updateExtraDetail = (key: string, value: string | number | boolean) => {
+    onChange("extraDetails", {
+      ...form.extraDetails,
+      [key]: value,
+    });
+  };
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-2xs space-y-6">
@@ -38,66 +104,30 @@ export function PriceStep({ form, onChange }: PriceStepProps) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left: Primary Pricing */}
+        {/* Left: Primary Pricing (Config & Schema Loop Driven) */}
         <div className="rounded-2xl border border-slate-200 p-5 space-y-4">
           <h4 className="text-[13px] font-bold text-[#0B132B]">
             {isSell ? "Sales Pricing" : isLease ? "Lease Pricing" : "Rental Pricing"}
           </h4>
 
           {isSell ? (
-            <>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+            <div className="grid grid-cols-2 gap-3">
+              {saleMoneyFields.map((field) => (
+                <div key={field.key}>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Listed / Asking Price
+                    {field.label} {field.required && <span className="text-rose-500">*</span>}
                   </label>
                   <div className="relative flex items-center">
                     <span className="absolute left-3 text-xs text-slate-400">₹</span>
                     <input
                       type="text"
                       inputMode="numeric"
-                      placeholder="e.g. 1,45,00,000"
-                      value={form.salesPrice}
-                      onChange={(e) => onChange("salesPrice", formatInrDigitsInput(e.target.value))}
-                      className="w-full h-10 pl-7 pr-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#1865F2]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Price per sq.ft
-                  </label>
-                  <div className="relative flex items-center">
-                    <span className="absolute left-3 text-xs text-slate-400">₹</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="Auto-calculated"
-                      value={form.pricePerSqft}
-                      onChange={(e) => onChange("pricePerSqft", formatInrDigitsInput(e.target.value))}
-                      className="w-full h-10 pl-7 pr-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#1865F2]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Total / Offer Price <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative flex items-center">
-                    <span className="absolute left-3 text-xs text-slate-400">₹</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="e.g. 1,42,00,000"
-                      value={form.totalPrice}
+                      placeholder={field.placeholder}
+                      value={form[field.key]}
                       onChange={(e) => {
                         const formatted = formatInrDigitsInput(e.target.value);
-                        onChange("totalPrice", formatted);
-                        if (!form.salesPrice) {
+                        onChange(field.key, formatted);
+                        if (field.key === "totalPrice" && !form.salesPrice) {
                           onChange("salesPrice", formatted);
                         }
                       }}
@@ -105,95 +135,115 @@ export function PriceStep({ form, onChange }: PriceStepProps) {
                     />
                   </div>
                 </div>
+              ))}
 
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Discount
-                  </label>
-                  <div className="h-10 px-3 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-xs font-extrabold text-rose-600">
-                    {discountPercent > 0 ? `${discountPercent}% OFF` : "Standard Price"}
-                  </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Discount
+                </label>
+                <div className="h-10 px-3 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-xs font-extrabold text-rose-600">
+                  {discountPercent > 0 ? `${discountPercent}% OFF` : "Standard Price"}
                 </div>
               </div>
-            </>
+            </div>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    {isLease ? "Lease Amount" : "Monthly Rent"} <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative flex items-center">
-                    <span className="absolute left-3 text-xs text-slate-400">₹</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="e.g. 35,000"
-                      value={form.monthlyRent}
-                      onChange={(e) => {
-                        const formatted = formatInrDigitsInput(e.target.value);
-                        onChange("monthlyRent", formatted);
-                        onChange("totalPrice", formatted);
-                      }}
-                      className="w-full h-10 pl-7 pr-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#1865F2]"
-                    />
+                {rentMoneyFields.map((field) => (
+                  <div key={field.key}>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      {field.label} {field.required && <span className="text-rose-500">*</span>}
+                    </label>
+                    <div className="relative flex items-center">
+                      <span className="absolute left-3 text-xs text-slate-400">₹</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder={field.placeholder}
+                        value={form[field.key]}
+                        onChange={(e) => {
+                          const formatted = formatInrDigitsInput(e.target.value);
+                          onChange(field.key, formatted);
+                          if (field.key === "monthlyRent") {
+                            onChange("totalPrice", formatted);
+                          }
+                        }}
+                        className="w-full h-10 pl-7 pr-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#1865F2]"
+                      />
+                    </div>
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Security Deposit
-                  </label>
-                  <div className="relative flex items-center">
-                    <span className="absolute left-3 text-xs text-slate-400">₹</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="e.g. 70,000"
-                      value={form.securityDeposit}
-                      onChange={(e) => onChange("securityDeposit", formatInrDigitsInput(e.target.value))}
-                      className="w-full h-10 pl-7 pr-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#1865F2]"
-                    />
-                  </div>
-                </div>
+                ))}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Available From
-                  </label>
-                  <select
-                    value={form.availableFrom}
-                    onChange={(e) => onChange("availableFrom", e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white"
-                  >
-                    {AVAILABLE_FROM_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Preferred Tenant
-                  </label>
-                  <select
-                    value={form.preferredTenant}
-                    onChange={(e) => onChange("preferredTenant", e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white"
-                  >
-                    {PREFERRED_TENANT_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {rentSelectFields.map((field) => (
+                  <div key={field.key}>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      {field.label}
+                    </label>
+                    <select
+                      value={form[field.key]}
+                      onChange={(e) => onChange(field.key, e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white"
+                    >
+                      {field.options.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
               </div>
             </>
+          )}
+
+          {schemaTxFields.length > 0 && (
+            <div className="grid grid-cols-12 gap-3 pt-1">
+              {schemaTxFields.map((field) => {
+                const currentValue = form.extraDetails?.[field.key];
+                const fieldWrapperClass = field.class || "col-span-12 sm:col-span-6";
+                if (field.type === "boolean") {
+                  const boolVal = Boolean(currentValue);
+                  return (
+                    <button
+                      key={field.key}
+                      type="button"
+                      onClick={() => updateExtraDetail(field.key, !boolVal)}
+                      className={`${fieldWrapperClass} h-10 px-3 rounded-xl border flex items-center justify-between text-[11px] font-bold transition-colors cursor-pointer ${
+                        boolVal
+                          ? "bg-[#EAF2FF] border-[#1865F2] text-[#1865F2]"
+                          : "bg-white border-slate-200 text-slate-600"
+                      }`}
+                    >
+                      <span className="truncate">{field.label}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] ${
+                          boolVal ? "bg-[#1865F2] text-white" : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {boolVal ? "Yes" : "No"}
+                      </span>
+                    </button>
+                  );
+                }
+                return (
+                  <div key={field.key} className={fieldWrapperClass}>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      {field.label}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={currentValue !== undefined ? String(currentValue) : ""}
+                      onChange={(e) => updateExtraDetail(field.key, e.target.value)}
+                      placeholder={field.placeholder || "Optional"}
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#1865F2]"
+                    />
+                  </div>
+                );
+              })}
+            </div>
           )}
 
           <div className="p-3 rounded-xl bg-[#E6F9F0] border border-[#B3F0D2] flex items-center gap-3">
@@ -252,39 +302,24 @@ export function PriceStep({ form, onChange }: PriceStepProps) {
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Booking Amount
-            </label>
-            <div className="relative flex items-center">
-              <span className="absolute left-3 text-xs text-slate-400">₹</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="e.g. 50,000"
-                value={form.bookingAmount}
-                onChange={(e) => onChange("bookingAmount", formatInrDigitsInput(e.target.value))}
-                className="w-full h-10 pl-7 pr-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800"
-              />
+          {ADDITIONAL_CHARGE_FIELDS.map((field) => (
+            <div key={field.key}>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                {field.label}
+              </label>
+              <div className="relative flex items-center">
+                <span className="absolute left-3 text-xs text-slate-400">₹</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={field.placeholder}
+                  value={form[field.key]}
+                  onChange={(e) => onChange(field.key, formatInrDigitsInput(e.target.value))}
+                  className="w-full h-10 pl-7 pr-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 placeholder:text-slate-400"
+                />
+              </div>
             </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Other Charges
-            </label>
-            <div className="relative flex items-center">
-              <span className="absolute left-3 text-xs text-slate-400">₹</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="Enter amount (optional)"
-                value={form.otherCharges}
-                onChange={(e) => onChange("otherCharges", formatInrDigitsInput(e.target.value))}
-                className="w-full h-10 pl-7 pr-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400"
-              />
-            </div>
-          </div>
+          ))}
         </div>
       </div>
 

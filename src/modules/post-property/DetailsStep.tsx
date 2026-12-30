@@ -641,9 +641,14 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-12 gap-4">
             {dynamicExtraFields.map((field) => {
               const currentValue = form.extraDetails?.[field.key];
+              const fieldWrapperClass =
+                field.class ||
+                (field.type === "textarea"
+                  ? "col-span-12"
+                  : "col-span-12 sm:col-span-6 lg:col-span-4");
               if (field.type === "boolean") {
                 const boolVal = Boolean(currentValue);
                 return (
@@ -651,7 +656,7 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
                     key={field.key}
                     type="button"
                     onClick={() => updateExtraDetail(field.key, !boolVal)}
-                    className={`h-10 px-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`${fieldWrapperClass} h-10 px-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold transition-colors cursor-pointer ${
                       boolVal
                         ? "bg-[#EAF2FF] border-[#1865F2] text-[#1865F2]"
                         : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
@@ -671,7 +676,7 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
 
               if (field.type === "select" && Array.isArray(field.options) && field.options.length > 0) {
                 return (
-                  <div key={field.key}>
+                  <div key={field.key} className={fieldWrapperClass}>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                       {field.label}
                     </label>
@@ -699,7 +704,7 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
 
               if (field.type === "textarea") {
                 return (
-                  <div key={field.key} className="sm:col-span-2 lg:col-span-3">
+                  <div key={field.key} className={fieldWrapperClass}>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                       {field.label}
                     </label>
@@ -707,7 +712,7 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
                       rows={2}
                       value={currentValue !== undefined ? String(currentValue) : ""}
                       onChange={(e) => updateExtraDetail(field.key, e.target.value)}
-                      placeholder={`Enter ${field.label.toLowerCase()}...`}
+                      placeholder={field.placeholder || `Enter ${field.label.toLowerCase()}...`}
                       className="w-full p-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white resize-none"
                     />
                   </div>
@@ -715,7 +720,7 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
               }
 
               return (
-                <div key={field.key}>
+                <div key={field.key} className={fieldWrapperClass}>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                     {field.label}
                   </label>
@@ -724,7 +729,7 @@ export function DetailsStep({ form, onChange }: DetailsStepProps) {
                     min={field.type === "number" ? 0 : undefined}
                     value={currentValue !== undefined ? String(currentValue) : ""}
                     onChange={(e) => updateExtraDetail(field.key, e.target.value)}
-                    placeholder={`Enter ${field.label.toLowerCase()}`}
+                    placeholder={field.placeholder || `Enter ${field.label.toLowerCase()}`}
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2] bg-white"
                   />
                 </div>

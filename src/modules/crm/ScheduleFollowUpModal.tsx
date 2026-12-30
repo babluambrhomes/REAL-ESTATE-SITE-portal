@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DynamicFieldGrid, type DynamicFieldConfig } from "@/components/ui/DynamicFieldGrid";
 import { validateWithToast } from "@/helpers";
 import { scheduleFollowUpSchema } from "./crm.schema";
 
@@ -94,33 +95,33 @@ export const ScheduleFollowUpModal = ({
             </div>
           </div>
 
-          {/* Date & Time */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Date &amp; Time <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="datetime-local"
-              required
-              value={followUpTime}
-              onChange={(e) => setFollowUpTime(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2]"
-            />
-          </div>
-
-          {/* Message / Notes */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Notes / Message
-            </label>
-            <textarea
-              rows={3}
-              placeholder="e.g. Call back regarding 3BHK pricing and floor plan..."
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              className="w-full p-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1865F2]"
-            />
-          </div>
+          <DynamicFieldGrid
+            fields={
+              [
+                {
+                  key: "followUpTime",
+                  label: "Date & Time",
+                  type: "datetime-local",
+                  required: true,
+                },
+                {
+                  key: "message",
+                  label: "Notes / Message",
+                  type: "textarea",
+                  rows: 3,
+                  placeholder: "e.g. Call back regarding 3BHK pricing and floor plan...",
+                },
+              ] satisfies DynamicFieldConfig<"followUpTime" | "message">[]
+            }
+            values={{ followUpTime, message }}
+            onChange={(key, val) => {
+              if (key === "followUpTime") setFollowUpTime(val);
+              else setMessage(val);
+            }}
+            gridClassName="space-y-4"
+            variant="compact"
+            labelClassName="block text-xs font-bold text-slate-700 mb-1.5"
+          />
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-2.5 pt-2">

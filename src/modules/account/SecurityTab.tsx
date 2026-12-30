@@ -5,8 +5,6 @@ import {
   BarChart3,
   Bell,
   Check,
-  Eye,
-  EyeOff,
   FileText,
   Lock,
   Mail,
@@ -17,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { DynamicFieldGrid, type DynamicFieldConfig } from "@/components/ui/DynamicFieldGrid";
 import { Can } from "@/guards/Can";
 import { getApiErrorMessage, validateWithToast } from "@/helpers";
 import { authApi } from "@/modules/auth/auth.api";
@@ -69,10 +68,13 @@ export function SecurityTab({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  const passwordFields: readonly DynamicFieldConfig<"currentPassword" | "newPassword" | "confirmPassword">[] = [
+    { key: "currentPassword", label: "Current Password", type: "password", required: true, placeholder: "Enter current password", icon: Lock },
+    { key: "newPassword", label: "New Password", type: "password", required: true, placeholder: "Enter new password", icon: Lock },
+    { key: "confirmPassword", label: "Confirm New Password", type: "password", required: true, placeholder: "Confirm new password", icon: Lock },
+  ];
 
   const deviceLabel = getCurrentDeviceLabel();
 
@@ -156,85 +158,18 @@ export function SecurityTab({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Current Password <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Lock
-                      size={13}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                    />
-                    <input
-                      type={showCurrent ? "text" : "password"}
-                      placeholder="Enter current password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      className="w-full h-10 pl-8 pr-8 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowCurrent((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                    >
-                      {showCurrent ? <EyeOff size={13} /> : <Eye size={13} />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    New Password <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Lock
-                      size={13}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                    />
-                    <input
-                      type={showNew ? "text" : "password"}
-                      placeholder="Enter new password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      className="w-full h-10 pl-8 pr-8 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNew((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                    >
-                      {showNew ? <EyeOff size={13} /> : <Eye size={13} />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Confirm New Password <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Lock
-                      size={13}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                    />
-                    <input
-                      type={showConfirm ? "text" : "password"}
-                      placeholder="Confirm new password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full h-10 pl-8 pr-8 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#1865F2]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirm((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                    >
-                      {showConfirm ? <EyeOff size={13} /> : <Eye size={13} />}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <DynamicFieldGrid
+                fields={passwordFields}
+                values={{ currentPassword, newPassword, confirmPassword }}
+                onChange={(key, value) => {
+                  if (key === "currentPassword") setCurrentPassword(value);
+                  else if (key === "newPassword") setNewPassword(value);
+                  else setConfirmPassword(value);
+                }}
+                gridClassName="space-y-3"
+                variant="compact"
+                labelClassName="block text-[11px] font-semibold text-slate-700 mb-1"
+              />
 
               <div className="flex flex-col justify-between gap-3">
                 <div className="rounded-lg bg-[#0B132B] text-white p-3.5 space-y-2 shadow-xs">
